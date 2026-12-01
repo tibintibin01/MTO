@@ -33,7 +33,7 @@ async function port(){const server=net.createServer();await new Promise(resolve=
       check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'No property-page horizontal overflow at '+width);
       const main=page.locator('main');const text=await main.innerText();
       for(const value of ['DEMO OWNER A','₱2,530.65','₱1,107.58','₱3,538.23','₱100.00','2027'])check(text.includes(value),'Published field preserved: '+value+' at '+width);
-      check(text.includes('Records published:'),'Actual publication timestamp retained');
+      check(text.includes('Records as of'),'Actual publication timestamp retained');
       if(LABEL!=='baseline')check(await main.locator('.property-stat').filter({hasText:'Last Payment'}).locator('.property-stat-value').innerText()==='2026-10-01','Payment date is distinct from covered tax year');
       const soa=page.getByRole('link',{name:'Download SOA',exact:true});check((await soa.getAttribute('href'))==='/api/public/property/DEMO-A/soa','SOA source identifier retained');
       const billing=page.getByRole('button').filter({hasText:'Billing Breakdown'});await billing.click();check(await billing.getAttribute('aria-expanded')==='true','Billing toggle state');

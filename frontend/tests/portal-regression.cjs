@@ -61,14 +61,36 @@ async function freePort(){const server=net.createServer();await new Promise(reso
   }
   let tick=0;
   async function replaceFixture(data){await fs.writeFile(fixture,JSON.stringify(data));const time=new Date(Date.now()+ ++tick*1000);await fs.utimes(fixture,time,time);}
-  await replaceFixture(snapshot(new Date(Date.now()-40*3600000).toISOString()));
-  r=await api('/api/health');check(r.status===503&&!r.body.ok,'Stale health must block');
-  for(const route of ['/api/public/property/PIN-a','/api/public/property/PIN-a/history','/api/public/find?name=Pe%C3%B1a','/api/v1/public/property/PIN-a']){
-   r=await api(route);check(r.status===503&&r.body.code==='PORTAL_SNAPSHOT_STALE','Stale lookup blocked: '+route);check(!('balance' in r.body),'Do not return stale financial figures');check(r.headers.get('cache-control')==='no-store','Financial API no-store');
+  for (const days of [7,31]) {
+   const published=new Date(Date.now()-days*24*3600000).toISOString();
+   const aged=snapshot(published);
+   aged.properties[0].payment_history=[{period:'2026',or_number:'SYNTHETIC-OR',date_paid:'2026-01-02',amount:2000}];
+   await replaceFixture(aged);
+   r=await api('/api/health');check(r.status===503&&!r.body.ok&&r.body.status==='stale','Old records still fail the publisher freshness check');
+   for(const prefix of ['/api/public','/api/v1/public']){
+    r=await api(prefix+'/property/PIN-a');
+    check(r.status===200&&r.body.published_at===published&&r.body.freshness.status==='stale'&&r.body.total_paid===2000,'TDN/PIN lookups return dated published figures at '+days+' days');
+    check(r.headers.get('cache-control')==='no-store','Published financial API remains no-store');
+    const history=await api(prefix+'/property/PIN-a/history?snapshot='+r.body.snapshot_id);
+    check(history.status===200&&Array.isArray(history.body)&&history.body[0]?.or_number==='SYNTHETIC-OR','Payment history can be read from the same publication');
+    check(history.headers.get('cache-control')==='no-store','History remains no-store');
+    r=await api(prefix+'/property/PIN-a/history?snapshot='+'d'.repeat(64));check(r.status===409&&r.body.code==='PORTAL_SNAPSHOT_CHANGED','Old history still requires a matching snapshot');
+    r=await api(prefix+'/find?name=Pe%C3%B1a');check(r.status===200&&r.body.count===1,'Owner lookup works at '+days+' days');
+    r=await api(prefix+'/property/06000100001');check(r.status===409&&r.body.matches.length===2,'Old records never merge duplicate accounts');
+    r=await api(prefix+'/property/PIN-unknown');check(r.status===404,'Missing property still returns a normal lookup result');
+    const soa=await fetch(base+prefix+'/property/PIN-a/soa');
+    check(soa.status===503&&(await soa.text())==='Please request your Statement of Account from the Municipal Treasury Office.','Old statement withheld with neutral office guidance');
+   }
   }
-  let soa=await fetch(base+'/api/public/property/PIN-a/soa');check(soa.status===503&&!((await soa.text()).includes('PHP 2,000')),'Stale statement withheld');
-  await replaceFixture(snapshot(new Date(Date.now()+3600000).toISOString()));r=await api('/api/health');check(r.status===503&&r.body.status==='invalid_timestamp','Future timestamp must not make records ready');
-  await replaceFixture(snapshot('2026-10-06T03:00:00'));r=await api('/api/health');check(r.status===503&&r.body.status==='invalid_timestamp','Timezone-less publication timestamp blocked');
+  for (const invalid of [snapshot(new Date(Date.now()+3600000).toISOString()),snapshot('2026-10-06T03:00:00'),{...snapshot(),record_count:3}]) {
+   await replaceFixture(invalid);
+   r=await api('/api/health');check(r.status===503&&!r.body.ok,'Unusable publication not marked ready');
+   for(const route of ['/api/public/property/PIN-a','/api/public/property/PIN-a/history','/api/public/find?name=Pe%C3%B1a']){
+    r=await api(route);check(r.status===503&&!('balance' in r.body),'Unusable publications never satisfy lookups');
+   }
+  }
+  await fs.unlink(fixture);
+  r=await api('/api/public/property/PIN-a');check(r.status===503,'Missing snapshot does not return a property');
   const legacy=snapshot();delete legacy.owner_lookup_version;await replaceFixture(legacy);r=await api('/api/public/find?name=Pe%C3%B1a');check(r.status===503,'Legacy Unicode index must request an update, not return a false empty result');
   await replaceFixture(snapshot());
   browser=await chromium.launch({headless:true,...(BROWSER?{executablePath:BROWSER}:{}),chromiumSandbox:true});
@@ -106,11 +128,27 @@ async function freePort(){const server=net.createServer();await new Promise(reso
   await p.getByRole('button',{name:'Retry payment history'}).waitFor();
   check(await p.getByText('No payment records found',{exact:true}).count()===0,'History error is never presented as empty');
   check(!((await p.locator('main').innerText()).includes('0 payment(s) on record')),'Unknown payment count is not zero');
-  check((await p.locator('main').innerText()).includes('Records published:'),'Actual publication date in property header');
+  check((await p.locator('main').innerText()).includes('Records as of'),'Actual publication date in property header');
   check(!((await p.locator('main').innerText()).includes('AS OF ')),'No fabricated current-date header');
   await p.screenshot({path:path.join(output,'history-error.png'),fullPage:true});
   await p.unroute('**/api/public/property/PIN-a/history?*');await p.getByRole('button',{name:'Retry payment history'}).click();await p.getByText('No payment records found',{exact:true}).waitFor();check(true,'Genuine loaded-empty history remains available');
   await c.close();
+  const historicalPublication=new Date(Date.now()-31*24*3600000).toISOString();
+  await replaceFixture(snapshot(historicalPublication));
+  const old=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),op=await old.newPage();
+  await op.goto(base,{waitUntil:'networkidle'});
+  const dateStrip=op.locator('.portal-publication-status');
+  await dateStrip.getByText('Records as of').waitFor();
+  check((await dateStrip.locator('time').getAttribute('datetime'))===historicalPublication,'Older homepage shows the actual publication date');
+  check(!((await op.locator('body').innerText()).includes('awaiting an update')),'Older lookup does not show the freshness warning');
+  await op.getByRole('textbox',{name:'Tax Declaration Number or PIN'}).fill('PIN-b');
+  await op.getByRole('button',{name:'Search property',exact:true}).click();
+  await op.getByRole('heading',{name:'Balance on record',exact:true}).waitFor();
+  check((await op.locator('.property-publication time').getAttribute('datetime'))===historicalPublication,'Dated record opens from search after one month');
+  check(await op.getByText('Payment Required',{exact:true}).count()===0,'Historic balance is not presented as an immediate payment demand');
+  check(await op.getByRole('link',{name:'Download SOA',exact:true}).count()===0,'Statement action is not offered for old records');
+  await old.close();
+  await replaceFixture(snapshot());
   const nojs=await browser.newContext({viewport:{width:390,height:844},javaScriptEnabled:false});const np=await nojs.newPage();await np.goto(base,{waitUntil:'networkidle'});const fallback=np.locator('main noscript p');check(await fallback.isVisible()&&(await fallback.innerText()).includes('JavaScript is required for property lookup.'),'No-JS assistance stays visible');check(await np.locator('main noscript a[href="/help"]').isVisible(),'No-JS assistance link stays usable');await nojs.close();
   const robots=await (await fetch(base+'/robots.txt')).text(),sitemap=await (await fetch(base+'/sitemap.xml')).text();check(robots.includes('Disallow: /property/'),'Robots do not index property records');check(!sitemap.includes('/property/'),'Sitemap does not disclose property account URLs');
   check((await fetch(base+'/admin/login')).url===base+'/','Public admin route remains blocked');

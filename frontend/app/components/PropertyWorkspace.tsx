@@ -18,6 +18,7 @@ export function PropertyWorkspace(p:Props){
   const {data,id,accountQuery,balance,totalCredit,breakdown,sorted,totalPaid,
     historyCount,isDelinquent,isPending,isCompliant,historyState,historyError,
     retrying,copied,billingOpen,onCopy,onRetry,onBillingToggle,peso}=p;
+  const historical = data.freshness?.status === "stale";
   return <div className="property-page">
     <section className="property-hero" aria-labelledby="property-record-title">
       <div className="property-frame">
@@ -25,9 +26,9 @@ export function PropertyWorkspace(p:Props){
         <div className="property-identity-grid">
           <div className="property-identity">
             <div className="property-record-heading"><p className="property-eyebrow">YOUR PROPERTY RECORD</p>
-              <span className={"property-status "+(isDelinquent?"requires-payment":isCompliant?"updated":"pending")}>
-                {isDelinquent?<AlertCircle size={13} aria-hidden="true"/>:isCompliant?<CheckCircle2 size={13} aria-hidden="true"/>:<Clock3 size={13} aria-hidden="true"/>}
-                {isDelinquent?"Payment Required":isCompliant?"Account Updated":"Not Yet Billed"}
+              <span className={"property-status "+(historical?"pending":isDelinquent?"requires-payment":isCompliant?"updated":"pending")}>
+                {historical?<Clock3 size={13} aria-hidden="true"/>:isDelinquent?<AlertCircle size={13} aria-hidden="true"/>:isCompliant?<CheckCircle2 size={13} aria-hidden="true"/>:<Clock3 size={13} aria-hidden="true"/>}
+                {historical?"Published record":isDelinquent?"Payment Required":isCompliant?"Account Updated":"Not Yet Billed"}
               </span>
             </div>
             <h1 id="property-record-title">{data.td_number}</h1>
@@ -50,21 +51,21 @@ export function PropertyWorkspace(p:Props){
             </div>}
           </section>
         </div>
-        <div className="property-publication"><Clock3 size={14} aria-hidden="true"/><p>Records published: <strong>{formatPublishedAt(data.published_at)}</strong></p></div>
+        <div className="property-publication"><Clock3 size={14} aria-hidden="true"/><p>Records as of <strong><time dateTime={data.published_at}>{formatPublishedAt(data.published_at)}</time></strong></p></div>
       </div>
     </section>
 
     <div className="property-frame property-content">
-      <section className={"property-balance-card "+(isDelinquent?"has-balance":isPending?"not-billed":"settled")} aria-labelledby="property-balance-title">
+      <section className={"property-balance-card "+(historical?"on-record":isDelinquent?"has-balance":isPending?"not-billed":"settled")} aria-labelledby="property-balance-title">
         <div className="property-balance-main">
-          <span className="property-balance-icon">{isDelinquent?<AlertCircle size={25} aria-hidden="true"/>:isPending?<Clock3 size={25} aria-hidden="true"/>:<CheckCircle2 size={25} aria-hidden="true"/>}</span>
-          <div><h2 id="property-balance-title">{isDelinquent?"Outstanding balance":isPending?"Not Yet Billed":"Fully Paid"}</h2>
+          <span className="property-balance-icon">{historical?<FileText size={25} aria-hidden="true"/>:isDelinquent?<AlertCircle size={25} aria-hidden="true"/>:isPending?<Clock3 size={25} aria-hidden="true"/>:<CheckCircle2 size={25} aria-hidden="true"/>}</span>
+          <div><h2 id="property-balance-title">{historical?"Balance on record":isDelinquent?"Outstanding balance":isPending?"Not Yet Billed":"Fully Paid"}</h2>
             <p className="property-balance-value">{isPending?"—":peso(balance)}</p>
-            <p className="property-balance-caption">{isDelinquent?`Outstanding across ${breakdown.length} tax year(s) · as of ${data.as_of??""}`:isPending?"No billing records for this property yet":"No outstanding balance — your account is updated"}</p>
+            <p className="property-balance-caption">{historical?(isPending?"No billing in this publication":`As of ${formatPublishedAt(data.published_at)}`):isDelinquent?`Outstanding across ${breakdown.length} tax year(s) · as of ${data.as_of??""}`:isPending?"No billing records for this property yet":"No outstanding balance — your account is updated"}</p>
           </div>
         </div>
         <div className="property-actions"><Link href="/pay-guide" className="property-button primary">How to Pay<ArrowRight size={16} aria-hidden="true"/></Link>
-          <a href={`/api/public/property/${encodeURIComponent(id)}/soa${accountQuery}`} target="_blank" rel="noopener noreferrer" className="property-button secondary"><FileText size={16} aria-hidden="true"/>Download SOA</a>
+          {data.freshness?.ok === true && <a href={`/api/public/property/${encodeURIComponent(id)}/soa${accountQuery}`} target="_blank" rel="noopener noreferrer" className="property-button secondary"><FileText size={16} aria-hidden="true"/>Download SOA</a>}
         </div>
       </section>
       {totalCredit>0&&<div className="property-credit-note"><AlertCircle size={17} aria-hidden="true"/><p><strong>Unapplied credit: {peso(totalCredit)}</strong> · retained by tax year pending verification. It has not been transferred to another year&apos;s balance.</p></div>}
@@ -81,7 +82,7 @@ export function PropertyWorkspace(p:Props){
       {breakdown.length>0&&<section className="property-panel property-billing" aria-labelledby="billing-title">
         <button type="button" onClick={onBillingToggle} aria-expanded={billingOpen} aria-controls="property-billing-content" className="property-panel-toggle">
           <span className="property-panel-icon"><FileText size={19} aria-hidden="true"/></span><span className="property-panel-label"><span id="billing-title">Billing Breakdown</span><small>{breakdown.length} tax year(s) · Basic + SEF + Penalty − Discount applied</small></span>
-          <span className={"property-billing-total "+(balance>0?"due":"paid")}>{balance>0?`${peso(balance)} due`:"Fully paid"}</span><ChevronDown size={19} aria-hidden="true" className={billingOpen?"is-open":""}/>
+          <span className={"property-billing-total "+(historical?"on-record":balance>0?"due":"paid")}>{historical?peso(balance):balance>0?`${peso(balance)} due`:"Fully paid"}</span><ChevronDown size={19} aria-hidden="true" className={billingOpen?"is-open":""}/>
         </button>
         <div id="property-billing-content" hidden={!billingOpen}>
           <div className="property-table-scroll property-billing-desktop">

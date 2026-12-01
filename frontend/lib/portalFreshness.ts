@@ -45,9 +45,6 @@ export function formatPublicationShort(value:unknown):string {
 }
 
 export function unavailableMessage(payload: any, fallback: string): string {
-  if (payload?.code === "PORTAL_SNAPSHOT_STALE") {
-    return `Published records are awaiting an update. Last published: ${formatPublishedAt(payload.freshness?.published_at)}. Please confirm current figures with the Treasury Office.`;
-  }
   if (payload?.code === "PORTAL_SNAPSHOT_CHANGED") return "Published records changed while loading. Refresh this account to load a matching payment history.";
   return fallback;
 }
