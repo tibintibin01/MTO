@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { findOwnerMatches, findResult, loadCurrentPortalSnapshot, PortalSnapshotConfigError, PortalSnapshotDataError, PortalSnapshotStaleError, snapshotUnavailablePayload } from "../../../../../lib/portalSnapshot";
+import { findOwnerMatches, findResult, loadPublishedPortalSnapshot, PortalSnapshotConfigError, PortalSnapshotDataError } from "../../../../../lib/portalSnapshot";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,10 +24,10 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const snapshot = await loadCurrentPortalSnapshot();
+    const snapshot = await loadPublishedPortalSnapshot();
     if (!snapshot) return json(503, { detail: "Portal data has not been published yet." });
     if (/[^\x00-\x7f]/.test(name) && snapshot.owner_lookup_version !== 2) {
-      return json(503, {detail:"The owner-name search index is awaiting an update. Please contact the Municipal Treasury Office for assistance."});
+      return json(503, { detail: "Owner-name search isn’t available for these records. Try searching by TDN or PIN." });
     }
 
     const matches = findOwnerMatches(snapshot, name, barangay);
@@ -45,7 +45,6 @@ export async function GET(request: NextRequest) {
       count: matches.length,
     });
   } catch (error) {
-    if (error instanceof PortalSnapshotStaleError) return json(503, snapshotUnavailablePayload(error));
     if (error instanceof PortalSnapshotConfigError || error instanceof PortalSnapshotDataError) {
       return json(503, { detail: "Portal data is temporarily unavailable. Please contact the Municipal Treasury Office." });
     }

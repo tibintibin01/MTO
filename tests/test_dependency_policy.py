@@ -174,7 +174,7 @@ def test_website_framework_security_floor(name, old, new):
     assert not _check_minimums({name: new}, {name: new}, Path("package.json"), "WEB")
 
 
-@pytest.mark.parametrize("name,patched", [("undici", "6.29.1"), ("zod", "4.6.6")])
+@pytest.mark.parametrize("name,patched", [("undici", "6.29.1"), ("zod", "4.6.7")])
 @pytest.mark.parametrize("version", [None, "old", "unreviewed_major", "patched"])
 def test_website_security_pins_apply_to_every_nested_copy(name, patched, version):
     actual = {
@@ -190,10 +190,14 @@ def test_website_security_pins_apply_to_every_nested_copy(name, patched, version
 
 def test_website_security_overrides_match_the_reviewed_lock():
     package = json.loads((PROJECT_ROOT / "frontend/package.json").read_text())
-    for name, patched in {"undici": "6.29.1", "zod": "4.6.6"}.items():
+    for name, patched in {
+        "undici": "6.29.1",
+        "zod": "4.6.7",
+        "cross-spawn": "7.1.0",
+    }.items():
         assert package["overrides"][name] == patched
-    assert package["dependencies"]["@serwist/next"] == "9.5.12"
-    assert package["devDependencies"]["serwist"] == "9.5.12"
+    assert package["dependencies"]["@serwist/next"] == "9.6.0"
+    assert package["devDependencies"]["serwist"] == "9.6.0"
 
 
 def test_repository_dependency_policy_passes():
@@ -300,9 +304,10 @@ def test_minimatch_adapter_is_reviewed_source_not_a_pin_bypass(tmp_path, case):
 @pytest.mark.parametrize(
     "name,old,new",
     [
-        ("glob", "13.0.6", "14.0.2"),
-        ("minimatch", "10.2.6", "11.0.1"),
-        ("minimatch-modern", "3.1.5", "11.0.1"),
+        ("glob", "14.0.5", "14.0.6"),
+        ("minimatch", "11.0.7", "11.0.8"),
+        ("minimatch-modern", "11.0.7", "11.0.8"),
+        ("cross-spawn", "7.0.6", "7.1.0"),
     ],
 )
 def test_every_nested_glob_engine_is_exactly_the_reviewed_patch(name, old, new):

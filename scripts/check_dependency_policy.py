@@ -31,12 +31,12 @@ EXACT_RUNTIME_MINIMUMS = {
     "uvicorn": "0.52.4",
 }
 EXACT_FRONTEND_MINIMUMS = {
-    "@serwist/next": "9.5.12",
+    "@serwist/next": "9.6.0",
     "eslint-config-next": "16.4.6",
     "next": "16.4.6",
     "react": "19.2.8",
     "react-dom": "19.2.8",
-    "serwist": "9.5.12",
+    "serwist": "9.6.0",
 }
 EXACT_DEVELOPMENT_TOOLS = {
     "black": "26.10.1",
@@ -162,8 +162,8 @@ def check_minimatch_compat_package(
         package.get("devDependencies", {}).get("minimatch") != MINIMATCH_COMPAT_SPEC
         or "minimatch" in package.get("dependencies", {})
         or package.get("overrides", {}).get("minimatch@<4") != "$minimatch"
-        or package.get("overrides", {}).get("minimatch@>=4") != "11.0.1"
-        or package.get("overrides", {}).get("glob") != "14.0.2"
+        or package.get("overrides", {}).get("minimatch@>=4") != "11.0.8"
+        or package.get("overrides", {}).get("glob") != "14.0.6"
     ):
         problems.append("explicit reviewed security overrides missing")
     expected = {"package.json", "index.js", "README.md"}
@@ -194,7 +194,7 @@ def check_minimatch_compat_package(
             or manifest.get("version") != "0.1.0"
             or manifest.get("private") is not True
             or manifest.get("dependencies")
-            != {"minimatch-modern": "npm:minimatch@11.0.1"}
+            != {"minimatch-modern": "npm:minimatch@11.0.8"}
             or manifest.get("scripts")
         ):
             problems.append("adapter identity, engine pin or lifecycle hooks changed")
@@ -211,7 +211,7 @@ def check_minimatch_compat_package(
     modern = locked.get("node_modules/minimatch-modern", {})
     if (
         modern.get("name") != "minimatch"
-        or modern.get("version") != "11.0.1"
+        or modern.get("version") != "11.0.8"
         or not modern.get("integrity")
     ):
         problems.append("upstream alias identity/integrity mismatch")
@@ -459,10 +459,11 @@ def check_frontend_transitive_security(
     for package_path, metadata in locked_paths.items():
         for name, patched in {
             "undici": "6.29.1",
-            "zod": "4.6.6",
-            "glob": "14.0.2",
-            "minimatch": "11.0.1",
-            "minimatch-modern": "11.0.1",
+            "zod": "4.6.7",
+            "glob": "14.0.6",
+            "minimatch": "11.0.8",
+            "minimatch-modern": "11.0.8",
+            "cross-spawn": "7.1.0",
         }.items():
             if package_path.endswith("node_modules/" + name):
                 if (

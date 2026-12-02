@@ -1,12 +1,12 @@
 # Callable minimatch compatibility entry point
 
 This private, first-party adapter delegates matching to **unmodified upstream**
-`minimatch@11.0.1`. Its matching engine and security limits come entirely from
+`minimatch@11.0.8`. Its matching engine and security limits come entirely from
 that exact upstream dependency. The npm alias `minimatch-modern` avoids a dependency cycle.
 The lock pins its registry archive integrity.
 
 Only existing `<4` consumers use this adapter, and it must remain development
-only. Modern consumers receive upstream `minimatch@11.0.1` directly. Do not
+only. Modern consumers receive upstream `minimatch@11.0.8` directly. Do not
 misrepresent this adapter as a patched release of minimatch 3, publish it to npm,
 or add a fallback to the vulnerable engine. No local matching algorithm or
 upstream source is copied here.

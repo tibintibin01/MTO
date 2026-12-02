@@ -5,6 +5,16 @@ the approved v2.1.16 source (`66efbeefd7624d59edf1615a95085ac4441b5046`).
 The live site, municipal database, vault, scheduled tasks and release workflow
 evidence were not changed by this implementation.
 
+## December 2026 lookup behavior
+
+The original freshness cutoff below is no longer a public search cutoff. TDN,
+PIN, owner search and payment history use the last usable publication and show
+its Philippine publication date as **Records as of**. Age alone does not make
+lookup fail. Missing or invalid publications and mismatched account/history
+lookups still fail normally. Publisher readiness and official Statements of
+Account still use the existing freshness threshold; older records do not offer
+the statement download button.
+
 ## Implemented
 
 - Shared timestamp validation, timezone-aware Philippine publication dates,

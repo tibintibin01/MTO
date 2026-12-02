@@ -43,10 +43,6 @@ export class PortalSnapshotStaleError extends PortalSnapshotDataError {
   }
 }
 
-export function snapshotUnavailablePayload(error: PortalSnapshotStaleError) {
-  return {code:"PORTAL_SNAPSHOT_STALE",detail:"Published records are awaiting an update. Please contact the Municipal Treasury Office for current figures.",freshness:error.freshness};
-}
-
 export class PortalSnapshotAmbiguousLookupError extends Error {
   candidates: PublicPropertyCandidate[];
 
@@ -196,8 +192,21 @@ export async function loadPortalSnapshot(): Promise<PortalSnapshot | null> {
   return snapshot;
 }
 
-export async function loadCurrentPortalSnapshot(): Promise<PortalSnapshot | null> {
+// A lookup reads published history, not a live account. Age alone does not
+// invalidate a usable snapshot; an unknown or future publication time does.
+export async function loadPublishedPortalSnapshot(): Promise<PortalSnapshot | null> {
   const snapshot = await loadPortalSnapshot();
+  if (!snapshot) return null;
+  const freshness = snapshotFreshness(snapshot.published_at, process.env.MTO_PORTAL_MAX_SNAPSHOT_AGE_HOURS);
+  if (freshness.status === "invalid_timestamp") {
+    throw new PortalSnapshotDataError("Portal snapshot publication time is not valid.");
+  }
+  return snapshot;
+}
+
+// Official statements still require a current snapshot.
+export async function loadCurrentPortalSnapshot(): Promise<PortalSnapshot | null> {
+  const snapshot = await loadPublishedPortalSnapshot();
   if (!snapshot) return null;
   const freshness = snapshotFreshness(snapshot.published_at, process.env.MTO_PORTAL_MAX_SNAPSHOT_AGE_HOURS);
   if (!freshness.ok) throw new PortalSnapshotStaleError(freshness);

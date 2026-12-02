@@ -242,7 +242,9 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
       },
     });
   } catch (error) {
-    if(error instanceof PortalSnapshotStaleError)return new Response("Statement unavailable: published records are awaiting an update. Last published: "+formatPublishedAt(error.freshness.published_at)+". Please contact the Municipal Treasury Office for current figures.",{status:503,headers:{"Cache-Control":"no-store"}});
+    if (error instanceof PortalSnapshotStaleError) {
+      return new Response("Please request your Statement of Account from the Municipal Treasury Office.", { status: 503, headers: { "Cache-Control": "no-store" } });
+    }
     if (error instanceof PortalSnapshotAmbiguousLookupError) {
       return new Response("More than one property account matches this TDN or PIN. Please contact the Municipal Treasury Office.", { status: 409, headers: { "Cache-Control": "no-store" } });
     }

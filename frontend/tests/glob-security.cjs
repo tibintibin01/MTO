@@ -13,15 +13,15 @@ module.exports = async function testGlobSecurity() {
   const lock = require(path.join(ROOT, 'package-lock.json'));
   const legacy = require('minimatch');
   const modern = require('minimatch-modern');
-  check(manifest.overrides.glob === '14.0.2', 'Exact patched glob pin');
+  check(manifest.overrides.glob === '14.0.6', 'Exact patched glob pin');
   check(manifest.overrides['minimatch@<4'] === '$minimatch', 'Explicit legacy adapter');
-  check(manifest.overrides['minimatch@>=4'] === '11.0.1', 'Exact patched modern pin');
+  check(manifest.overrides['minimatch@>=4'] === '11.0.8', 'Exact patched modern pin');
   check(lock.packages['vendor/minimatch-legacy-compat'].dev === true, 'Adapter remains development only');
   for (const [entry, item] of Object.entries(lock.packages)) {
-    if (entry.endsWith('node_modules/glob')) check(item.version === '14.0.2', 'Every glob copy patched: ' + entry);
+    if (entry.endsWith('node_modules/glob')) check(item.version === '14.0.6', 'Every glob copy patched: ' + entry);
     if (entry.endsWith('node_modules/minimatch') || entry.endsWith('node_modules/minimatch-modern')) {
       if (entry === 'node_modules/minimatch') check(item.link === true && item.resolved === 'vendor/minimatch-legacy-compat', 'Reviewed legacy source only');
-      else check(item.version === '11.0.1' && Boolean(item.integrity), 'Every engine copy patched and integrity pinned: ' + entry);
+      else check(item.version === '11.0.8' && Boolean(item.integrity), 'Every engine copy patched and integrity pinned: ' + entry);
     }
   }
   for (const name of ['eslint', '@eslint/config-array', '@eslint/eslintrc', 'eslint-plugin-import', 'eslint-plugin-react', 'eslint-plugin-jsx-a11y']) {
@@ -30,9 +30,9 @@ module.exports = async function testGlobSecurity() {
   }
   const fromSerwist = createRequire(require.resolve('@serwist/next'));
   const glob = fromSerwist('glob');
-  check(fromSerwist('glob/package.json').version === '14.0.2', 'Actual Serwist resolves patched glob');
+  check(fromSerwist('glob/package.json').version === '14.0.6', 'Actual Serwist resolves patched glob');
   const fromGlob = createRequire(fromSerwist.resolve('glob'));
-  check(fromGlob('minimatch/package.json').version === '11.0.1', 'Actual glob resolves patched modern engine');
+  check(fromGlob('minimatch/package.json').version === '11.0.8', 'Actual glob resolves patched modern engine');
   const cases = [
     ['app/page.tsx', '**/*.tsx', {}, true], ['app/page.ts', '**/*.tsx', {}, false],
     ['.hidden.ts', '*.ts', {}, false], ['.hidden.ts', '*.ts', { dot: true }, true],
@@ -71,12 +71,18 @@ module.exports = async function testGlobSecurity() {
   check(linter.verify("import value from 'pkg/public';", ruleConfig).length === 0, 'Real import-linter permits allowed module');
   // Upstream bounded-preprocessing regression. Never invoke the vulnerable engine.
   for (const api of [legacy, modern.minimatch, fromGlob('minimatch').minimatch]) {
-    const mm = new api.Minimatch(Array(30).fill('**/../a/b').join('/'), { optimizationLevel: 2, braceExpandMax: 64 });
-    check(mm.set.length === 64, 'Pattern amplification stops at the explicit budget');
-    let comparisons = 0;
-    mm.partsMatch = () => { comparisons++; return false; };
+    assert.throws(
+      () => new api.Minimatch(Array(30).fill('**/../a/b').join('/'), { optimizationLevel: 2, braceExpandMax: 64 }),
+      { name: 'RangeError', message: /too many patterns/ },
+      'The patched engine rejects patterns beyond the explicit budget',
+    ); checks++;
+    const mm = new api.Minimatch('**/*.ts', { optimizationLevel: 2, braceExpandMax: 64 });
     const many = Array.from({ length: 1001 }, (_, i) => ['x' + i]);
-    check(mm.secondPhasePreProcess(many) === many && comparisons === 0, 'Large sets skip quadratic deduplication');
+    assert.deepEqual(
+      mm.secondPhasePreProcess([...many, many[0]]),
+      many,
+      'Patched deduplication preserves distinct entries in a large set',
+    ); checks++;
   }
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'mto-glob-compat-'));
   try {

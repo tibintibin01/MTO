@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from "next/server";
-import { findSnapshotProperty, loadCurrentPortalSnapshot, publicProperty, PortalSnapshotAmbiguousLookupError, PortalSnapshotConfigError, PortalSnapshotDataError, PortalSnapshotStaleError, snapshotUnavailablePayload } from "../../../../../../lib/portalSnapshot";
+import { findSnapshotProperty, loadPublishedPortalSnapshot, publicProperty, PortalSnapshotAmbiguousLookupError, PortalSnapshotConfigError, PortalSnapshotDataError } from "../../../../../../lib/portalSnapshot";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -24,7 +24,7 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
   }
 
   try {
-    const snapshot = await loadCurrentPortalSnapshot();
+    const snapshot = await loadPublishedPortalSnapshot();
     if (!snapshot) return json(503, { detail: "Portal data has not been published yet." });
 
     const record = findSnapshotProperty(snapshot, query, accountKey || undefined);
@@ -32,7 +32,6 @@ export async function GET(request: NextRequest, { params }: { params: Promise<{ 
 
     return json(200, publicProperty(record, snapshot));
   } catch (error) {
-    if (error instanceof PortalSnapshotStaleError) return json(503, snapshotUnavailablePayload(error));
     if (error instanceof PortalSnapshotAmbiguousLookupError) {
       return json(409, {
         code: "MULTIPLE_PROPERTY_ACCOUNTS",
