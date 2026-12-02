@@ -56,7 +56,7 @@ export function PropertyWorkspace(p:Props){
     </section>
 
     <div className="property-frame property-content">
-      <section className={"property-balance-card "+(historical?"on-record":isDelinquent?"has-balance":isPending?"not-billed":"settled")} aria-labelledby="property-balance-title">
+      <section className={"property-balance-card "+(historical||isPending?"not-billed":isDelinquent?"has-balance":"settled")} aria-labelledby="property-balance-title">
         <div className="property-balance-main">
           <span className="property-balance-icon">{historical?<FileText size={25} aria-hidden="true"/>:isDelinquent?<AlertCircle size={25} aria-hidden="true"/>:isPending?<Clock3 size={25} aria-hidden="true"/>:<CheckCircle2 size={25} aria-hidden="true"/>}</span>
           <div><h2 id="property-balance-title">{historical?"Balance on record":isDelinquent?"Outstanding balance":isPending?"Not Yet Billed":"Fully Paid"}</h2>
