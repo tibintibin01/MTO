@@ -17,14 +17,14 @@ async function main() {
   require('./picomatch-build-contract.cjs')();
   check(manifest.dependencies.next === '16.4.6', 'Reviewed Next.js patch');
   check(manifest.devDependencies['eslint-config-next'] === '16.4.6', 'Matching lint package');
-  check(manifest.dependencies['@serwist/next'] === '9.5.12' && manifest.devDependencies.serwist === '9.5.12', 'No Serwist downgrade or unrelated upgrade');
-  for (const [name, version] of Object.entries({ undici: '6.29.1', zod: '4.6.6' })) {
+  check(manifest.dependencies['@serwist/next'] === '9.6.0' && manifest.devDependencies.serwist === '9.6.0', 'Matching reviewed Serwist releases');
+  for (const [name, version] of Object.entries({ undici: '6.29.1', zod: '4.6.7', 'cross-spawn': '7.1.0' })) {
     check(manifest.overrides[name] === version, 'Explicit patched override: ' + name);
     const copies = Object.entries(lock.packages).filter(([entry]) => entry.endsWith('node_modules/' + name));
     check(copies.length > 0, 'Dependency remains present: ' + name);
     for (const [entry, item] of copies) check(item.version === version, 'Every nested copy patched: ' + entry);
   }
-  check(fromSerwist('zod/package.json').version === '4.6.6', 'Serwist resolves patched Zod');
+  check(fromSerwist('zod/package.json').version === '4.6.7', 'Serwist resolves its supported Zod patch');
   check(fromBlob('undici/package.json').version === '6.29.1', 'Blob SDK resolves patched Undici');
 
   // Upstream Zod regression: bounds are checked BEFORE per-element parsing.
