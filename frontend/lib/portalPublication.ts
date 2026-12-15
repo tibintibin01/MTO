@@ -208,6 +208,9 @@ export async function inspectPublication(ticketInput: unknown, io: IO = storage,
   let metadata: any;
   try { metadata = JSON.parse(currentRaw.toString("utf8")); } catch { throw new PublicationError("INVALID_CURRENT_SNAPSHOT", 503); }
   const staged = await io.get(pathname, { access: "private", useCache: false });
+  // Only an explicit not-found result proves absence. An unexpected response
+  // (for example 304) must never authorize an unattended replacement.
+  need(staged === null || staged?.statusCode === 200, "STAGING_STATE_UNAVAILABLE", 503);
   let storedBytes = 0, bytesMatch = false, expandedMatch = false, validationCode: string | null = null;
   if (staged?.statusCode === 200) {
     const compressed = await boundedBytes(staged.stream, MAX_COMPRESSED_BYTES);
@@ -227,6 +230,8 @@ export async function inspectPublication(ticketInput: unknown, io: IO = storage,
     commit_revision: COMMIT_REVISION,
     expired, record_count: ticket.record_count, candidate_published_at: ticket.published_at,
     current_record_count: metadata.record_count, current_published_at: metadata.published_at,
+    current_expanded_payload_sha256: sha256(currentRaw),
+    staging_absent_confirmed: staged === null,
     current_bytes_match_candidate: currentMatches,
     head_etag_matches_ticket: currentHead.etag === ticket.baseline_etag,
     get_etag_matches_ticket: etagMatches,

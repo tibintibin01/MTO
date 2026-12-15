@@ -18,6 +18,7 @@ import subprocess
 import sys
 
 from mto_version import PRODUCT_VERSION
+from backend.services import portal_upload_recovery
 
 ROOT = Path(r"C:\ProgramData\MTO\portal-publication")
 HELPER = Path(
@@ -140,7 +141,9 @@ def execute_guarded_publication(mode="operator"):
         with redirect_stdout(io.StringIO()), redirect_stderr(io.StringIO()):
             h = _approved_namespace()
             with h["publication_lock"](ROOT):
-                result = h["publish"](mode)
+                result = portal_upload_recovery.publish(
+                    h, mode, PRODUCT_VERSION, BRIDGE_REVISION
+                )
         result["bridge_revision"] = BRIDGE_REVISION
         result["product_version"] = PRODUCT_VERSION
         return result

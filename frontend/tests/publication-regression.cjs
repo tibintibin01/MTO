@@ -51,6 +51,15 @@ async function reject(promise,code){await assert.rejects(promise,error=>error in
  await reject(api.commitPublication(prepared.ticket.slice(0,-1)+(prepared.ticket.endsWith('0')?'1':'0'),store.io),'TICKET_AUTHENTICATION_FAILED');
  assert.throws(()=>api.decodeTicket(prepared.ticket,SECRET,Date.now()+21*60*1000),e=>e.code==='TICKET_EXPIRED');passed++;
  const missingBytes=descriptor(snapshot(),'d'.repeat(32)),missing=fake(missingBytes),missingPrep=await api.preparePublication(missingBytes.manifest,missing.io);
+ const expired=Date.now()+21*60*1000;
+ const absent=await api.inspectPublication(missingPrep.ticket,missing.io,expired);
+ check(absent.expired&&absent.staging_absent_confirmed&&!absent.staged_present&&
+   absent.current_expanded_payload_sha256===sha(missing.current()),'Explicit absence and current bytes required for recovery');
+ for(const unknown of [undefined,{statusCode:304},{statusCode:503}]){
+   const uncertain={...missing.io,get:(name,options)=>name.includes('staging')?unknown:missing.io.get(name,options)};
+   await reject(api.inspectPublication(missingPrep.ticket,uncertain,expired),'STAGING_STATE_UNAVAILABLE');
+ }
+ check(!missing.writes()&&!missing.removed.length,'No writes on recovery inspection');
  await reject(api.commitPublication(missingPrep.ticket,missing.io),'UPLOAD_NOT_COMPLETE');check(missing.writes()===0,'Incomplete upload does not replace current data');
  const changed=fake(missingBytes),changedPrep=await api.preparePublication(missingBytes.manifest,changed.io);changed.change();
  await reject(api.commitPublication(changedPrep.ticket,changed.io),'PUBLICATION_CHANGED_REVIEW_REQUIRED');check(changed.writes()===0,'Newer publication is preserved');
@@ -81,6 +90,7 @@ async function reject(promise,code){await assert.rejects(promise,error=>error in
  check(inspection.payload_validation_code==='PAYLOAD_HASH_MISMATCH'&&inspection.read_only,'Read-only inspection distinguishes corruption');
  check(wrong.writes()===0&&wrong.removed.length===0,'Inspection never commits or deletes');
  const expiredInspection=await api.inspectPublication(wrongPrep.ticket,wrong.io,Date.now()+21*60*1000);
+ check(!expiredInspection.staging_absent_confirmed&&expiredInspection.staged_present,'Even a corrupt expired upload must be preserved');
  check(expiredInspection.expired&&expiredInspection.code==='TICKET_EXPIRED','Expired authenticated ticket may only be inspected');
  check(wrong.writes()===0,'Expired inspection cannot write');
  for(const [name,mutate,code] of [['owner',s=>s.properties[0].owner_name='RAW OWNER','UNMASKED_OWNER_REJECTED'],['receipt',s=>s.properties[0].payment_history[0].or_number='1234567','UNMASKED_RECEIPT_REJECTED'],['pin',s=>s.properties[0].pin_masked='RAW PIN','UNMASKED_PIN_REJECTED'],['account',s=>s.properties[1].public_account_key=s.properties[0].public_account_key,'ACCOUNT_ISOLATION_FAILED']]){

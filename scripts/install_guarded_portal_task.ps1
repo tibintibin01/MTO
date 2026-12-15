@@ -2,7 +2,7 @@
 # migrate the owned daily action to the same CLI used by the desktop job.
 param(
     [Parameter(Mandatory=$true)][ValidatePattern('^[a-f0-9]{40}$')][string]$ExpectedCommit,
-    [ValidateSet('v2.1.17','v2.1.18','v2.1.19','v2.1.20','v2.1.21','v2.1.22','v2.1.23','v2.1.24','v2.1.25','v2.1.26','v2.1.27','v2.1.30')][string]$ReleaseTag='v2.1.17',
+    [ValidateSet('v2.1.17','v2.1.18','v2.1.19','v2.1.20','v2.1.21','v2.1.22','v2.1.23','v2.1.24','v2.1.25','v2.1.26','v2.1.27','v2.1.30','v2.1.33')][string]$ReleaseTag='v2.1.17',
     [ValidatePattern('^$|^[a-f0-9]{40}$')][string]$PreviousCommit=''
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
@@ -41,7 +41,7 @@ function Wait-Smoke {
     return $info
 }
 function Assert-PreviousBridgeApproval {
-    param($State,$PriorIntent,[string]$BeforeCommit,[ValidateSet('2.1.17','2.1.18','2.1.19','2.1.20','2.1.21','2.1.22','2.1.23','2.1.24','2.1.25','2.1.26','2.1.27')][string]$BeforeVersion='2.1.17')
+    param($State,$PriorIntent,[string]$BeforeCommit,[ValidateSet('2.1.17','2.1.18','2.1.19','2.1.20','2.1.21','2.1.22','2.1.23','2.1.24','2.1.25','2.1.26','2.1.27','2.1.30')][string]$BeforeVersion='2.1.17')
     if($BeforeCommit -cnotmatch '^[a-f0-9]{40}$' -or
         $State.approved_source_commit -cne $BeforeCommit -or
         $State.approved_product_version -cne $BeforeVersion -or
@@ -50,14 +50,14 @@ function Assert-PreviousBridgeApproval {
         $PriorIntent.status -cne 'VERIFIED' -or $PriorIntent.expected_commit -cne $BeforeCommit){
         throw 'Previous verified bridge approval does not match the required release.'
     }
-    if($BeforeVersion -in @('2.1.18','2.1.19','2.1.20','2.1.21','2.1.22','2.1.23','2.1.24','2.1.25','2.1.26','2.1.27') -and $PriorIntent.release_tag -cne ('v'+$BeforeVersion)){
+    if($BeforeVersion -in @('2.1.18','2.1.19','2.1.20','2.1.21','2.1.22','2.1.23','2.1.24','2.1.25','2.1.26','2.1.27','2.1.30') -and $PriorIntent.release_tag -cne ('v'+$BeforeVersion)){
         throw 'Previous verified bridge intent has the wrong release tag.'
     }
 }
 function Get-PreviousBridgeReleaseTag {
-    param([ValidateSet('v2.1.17','v2.1.18','v2.1.19','v2.1.20','v2.1.21','v2.1.22','v2.1.23','v2.1.24','v2.1.25','v2.1.26','v2.1.27','v2.1.30')][string]$Tag)
-    # v2.1.28/29 were client-only; the supported server predecessor remains v2.1.27.
-    switch($Tag){'v2.1.17'{return ''};'v2.1.18'{return 'v2.1.17'};'v2.1.19'{return 'v2.1.18'};'v2.1.20'{return 'v2.1.19'};'v2.1.21'{return 'v2.1.20'};'v2.1.22'{return 'v2.1.21'};'v2.1.23'{return 'v2.1.22'};'v2.1.24'{return 'v2.1.23'};'v2.1.25'{return 'v2.1.24'};'v2.1.26'{return 'v2.1.25'};'v2.1.27'{return 'v2.1.26'};'v2.1.30'{return 'v2.1.27'}}
+    param([ValidateSet('v2.1.17','v2.1.18','v2.1.19','v2.1.20','v2.1.21','v2.1.22','v2.1.23','v2.1.24','v2.1.25','v2.1.26','v2.1.27','v2.1.30','v2.1.33')][string]$Tag)
+    # v2.1.28/29 and v2.1.31/32 were client-only, not server bridge releases.
+    switch($Tag){'v2.1.17'{return ''};'v2.1.18'{return 'v2.1.17'};'v2.1.19'{return 'v2.1.18'};'v2.1.20'{return 'v2.1.19'};'v2.1.21'{return 'v2.1.20'};'v2.1.22'{return 'v2.1.21'};'v2.1.23'{return 'v2.1.22'};'v2.1.24'{return 'v2.1.23'};'v2.1.25'{return 'v2.1.24'};'v2.1.26'{return 'v2.1.25'};'v2.1.27'{return 'v2.1.26'};'v2.1.30'{return 'v2.1.27'};'v2.1.33'{return 'v2.1.30'}}
 }
 function Assert-InterruptedBridgeApproval {
     param($State,$PriorIntent,[string]$BeforeCommit,[string]$BeforeVersion,[string]$Commit,[string]$Version)
@@ -67,7 +67,7 @@ function Assert-InterruptedBridgeApproval {
         $State.approved_bridge_revision -cne 'app-guarded-publish-v1' -or
         $PriorIntent.owner -cne 'MTO_PORTAL_PUBLICATION_20261007' -or $PriorIntent.status -cne 'VERIFIED' -or
         $PriorIntent.expected_commit -cne $BeforeCommit -or
-        ($BeforeVersion -in @('2.1.18','2.1.19','2.1.20','2.1.21','2.1.22','2.1.23','2.1.24','2.1.25','2.1.26','2.1.27') -and $PriorIntent.release_tag -cne ('v'+$BeforeVersion))){
+        ($BeforeVersion -in @('2.1.18','2.1.19','2.1.20','2.1.21','2.1.22','2.1.23','2.1.24','2.1.25','2.1.26','2.1.27','2.1.30') -and $PriorIntent.release_tag -cne ('v'+$BeforeVersion))){
         throw 'Interrupted reapproval state is inconsistent.'
     }
 }
@@ -102,7 +102,7 @@ try{
     $dirty=(& git -C $project status --porcelain --untracked-files=all|Out-String).Trim();if($LASTEXITCODE -ne 0 -or $dirty){throw 'App source is not clean.'}
     $lockPath=Join-Path $root 'schedule-upgrade.lock';Assert-NoLinkedPath $lockPath
     $lock=[IO.File]::Open($lockPath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
-    foreach($p in @('pending.json','pending.snapshot.json.gz')){if(Test-Path -LiteralPath (Join-Path $root $p)){throw 'Pending publication requires review before migration.'}}
+    foreach($p in @('pending.json','pending.snapshot.json.gz','portal-recovery-in-progress.json')){if(Test-Path -LiteralPath (Join-Path $root $p)){throw 'Pending publication requires review before migration.'}}
     $state=Get-Content -LiteralPath $statePath -Raw -Encoding UTF8|ConvertFrom-Json
     $marker=Get-Content -LiteralPath $markerPath -Raw -Encoding UTF8|ConvertFrom-Json
     if($state.owner -ne 'MTO_PORTAL_PUBLICATION_20261007' -or $marker.owner -ne $state.owner -or $state.schedule_approved -ne $true -or $state.scheduled_tools_revision -ne '20261007-r4'){throw 'Verified R4 owner/approval missing.'}
