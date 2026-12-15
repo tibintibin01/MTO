@@ -15,13 +15,13 @@ module.exports = async function testGlobSecurity() {
   const modern = require('minimatch-modern');
   check(manifest.overrides.glob === '14.0.6', 'Exact patched glob pin');
   check(manifest.overrides['minimatch@<4'] === '$minimatch', 'Explicit legacy adapter');
-  check(manifest.overrides['minimatch@>=4'] === '11.0.8', 'Exact patched modern pin');
+  check(manifest.overrides['minimatch@>=4'] === '11.0.13', 'Exact patched modern pin');
   check(lock.packages['vendor/minimatch-legacy-compat'].dev === true, 'Adapter remains development only');
   for (const [entry, item] of Object.entries(lock.packages)) {
     if (entry.endsWith('node_modules/glob')) check(item.version === '14.0.6', 'Every glob copy patched: ' + entry);
     if (entry.endsWith('node_modules/minimatch') || entry.endsWith('node_modules/minimatch-modern')) {
       if (entry === 'node_modules/minimatch') check(item.link === true && item.resolved === 'vendor/minimatch-legacy-compat', 'Reviewed legacy source only');
-      else check(item.version === '11.0.8' && Boolean(item.integrity), 'Every engine copy patched and integrity pinned: ' + entry);
+      else check(item.version === '11.0.13' && Boolean(item.integrity), 'Every engine copy patched and integrity pinned: ' + entry);
     }
   }
   for (const name of ['eslint', '@eslint/config-array', '@eslint/eslintrc', 'eslint-plugin-import', 'eslint-plugin-react', 'eslint-plugin-jsx-a11y']) {
@@ -32,7 +32,7 @@ module.exports = async function testGlobSecurity() {
   const glob = fromSerwist('glob');
   check(fromSerwist('glob/package.json').version === '14.0.6', 'Actual Serwist resolves patched glob');
   const fromGlob = createRequire(fromSerwist.resolve('glob'));
-  check(fromGlob('minimatch/package.json').version === '11.0.8', 'Actual glob resolves patched modern engine');
+  check(fromGlob('minimatch/package.json').version === '11.0.13', 'Actual glob resolves patched modern engine');
   const cases = [
     ['app/page.tsx', '**/*.tsx', {}, true], ['app/page.ts', '**/*.tsx', {}, false],
     ['.hidden.ts', '*.ts', {}, false], ['.hidden.ts', '*.ts', { dot: true }, true],

@@ -29,7 +29,7 @@ pip-audit==2.10.1
 uv==0.13.4
 # Reviewed build/development transitive security pins (not runtime requirements).
 brotli==1.2.1
-filelock==4.2.1
+filelock==4.3.0
 msgpack==1.2.3
 setuptools==84.1.0
 
