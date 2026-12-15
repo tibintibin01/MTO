@@ -78,7 +78,7 @@ def test_lock_generator_uses_reviewed_patched_version(version, valid):
     [
         ("black", "26.3.1", "26.10.1"),
         ("brotli", "1.2.0", "1.2.1"),
-        ("filelock", "3.32.6", "4.2.1"),
+        ("filelock", "4.2.1", "4.3.0"),
         ("msgpack", "1.2.2", "1.2.3"),
         ("setuptools", "84.0.0", "84.1.0"),
     ],
@@ -193,7 +193,7 @@ def test_website_security_overrides_match_the_reviewed_lock():
     for name, patched in {
         "undici": "6.29.1",
         "zod": "4.6.7",
-        "cross-spawn": "7.1.0",
+        "cross-spawn": "7.1.1",
     }.items():
         assert package["overrides"][name] == patched
     assert package["dependencies"]["@serwist/next"] == "9.6.0"
@@ -305,9 +305,9 @@ def test_minimatch_adapter_is_reviewed_source_not_a_pin_bypass(tmp_path, case):
     "name,old,new",
     [
         ("glob", "14.0.5", "14.0.6"),
-        ("minimatch", "11.0.7", "11.0.8"),
-        ("minimatch-modern", "11.0.7", "11.0.8"),
-        ("cross-spawn", "7.0.6", "7.1.0"),
+        ("minimatch", "11.0.8", "11.0.13"),
+        ("minimatch-modern", "11.0.8", "11.0.13"),
+        ("cross-spawn", "7.1.0", "7.1.1"),
     ],
 )
 def test_every_nested_glob_engine_is_exactly_the_reviewed_patch(name, old, new):

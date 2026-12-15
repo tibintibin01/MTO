@@ -128,12 +128,18 @@ with open(sys.argv[1],'r+b') as handle:
     assert result.stdout.count("MUTEX:FREE") == 1
 
 
-def test_activation_mutex_rejects_pending_evidence_and_checks_under_lock(tmp_path):
+@pytest.mark.parametrize(
+    "pending",
+    ["pending.json", "pending.snapshot.json.gz", "portal-recovery-in-progress.json"],
+)
+def test_activation_mutex_rejects_pending_evidence_and_checks_under_lock(
+    tmp_path, pending
+):
     (tmp_path / "owner.json").write_text(
         json.dumps({"owner": "MTO_PORTAL_PUBLICATION_20261007"})
     )
     (tmp_path / "publisher.lock").write_bytes(b"0")
-    (tmp_path / "pending.json").write_text("{}")
+    (tmp_path / pending).write_text("{}")
     result = invoke_functions(f"""
         function Assert-NoLinkedPath {{param($Path)}}
         function Assert-ProtectedEvidenceRoot {{param($Path)}}

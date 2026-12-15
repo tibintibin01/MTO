@@ -18,7 +18,7 @@ async function main() {
   check(manifest.dependencies.next === '16.4.6', 'Reviewed Next.js patch');
   check(manifest.devDependencies['eslint-config-next'] === '16.4.6', 'Matching lint package');
   check(manifest.dependencies['@serwist/next'] === '9.6.0' && manifest.devDependencies.serwist === '9.6.0', 'Matching reviewed Serwist releases');
-  for (const [name, version] of Object.entries({ undici: '6.29.1', zod: '4.6.7', 'cross-spawn': '7.1.0' })) {
+  for (const [name, version] of Object.entries({ undici: '6.29.1', zod: '4.6.7', 'cross-spawn': '7.1.1' })) {
     check(manifest.overrides[name] === version, 'Explicit patched override: ' + name);
     const copies = Object.entries(lock.packages).filter(([entry]) => entry.endsWith('node_modules/' + name));
     check(copies.length > 0, 'Dependency remains present: ' + name);

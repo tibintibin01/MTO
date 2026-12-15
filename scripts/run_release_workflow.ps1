@@ -288,8 +288,9 @@ function Enter-PortalPublisherMaintenanceLock {
     $ownerPath=Join-Path $Root 'owner.json'
     $pendingPath=Join-Path $Root 'pending.json'
     $payloadPath=Join-Path $Root 'pending.snapshot.json.gz'
+    $recoveryPath=Join-Path $Root 'portal-recovery-in-progress.json'
     $path=Join-Path $Root 'publisher.lock'
-    foreach($item in @($ownerPath,$pendingPath,$payloadPath,$path)){Assert-NoLinkedPath $item}
+    foreach($item in @($ownerPath,$pendingPath,$payloadPath,$recoveryPath,$path)){Assert-NoLinkedPath $item}
     if((Get-Content -LiteralPath $ownerPath -Raw -Encoding UTF8|ConvertFrom-Json).owner -cne 'MTO_PORTAL_PUBLICATION_20261007'){
         throw 'Publisher root ownership mismatch.'
     }
@@ -298,7 +299,7 @@ function Enter-PortalPublisherMaintenanceLock {
         if($stream.Length -lt 1){throw 'Publisher mutex is empty.'}
         $stream.Lock(0,1)
         # Recheck AFTER taking the same byte-range mutex used by R4 msvcrt.
-        if((Test-Path -LiteralPath $pendingPath) -or (Test-Path -LiteralPath $payloadPath)){
+        if((Test-Path -LiteralPath $pendingPath) -or (Test-Path -LiteralPath $payloadPath) -or (Test-Path -LiteralPath $recoveryPath)){
             throw 'Pending portal publication requires review before activation.'
         }
     } catch {

@@ -177,15 +177,18 @@ def test_child_ambiguity_stops_without_retry_or_raw_error(monkeypatch, case):
 
 
 def test_child_executor_keeps_config_output_private(monkeypatch, capsys):
-    def publish(mode):
+    def publish(h, mode, version, revision):
+        assert mode == "operator" and version == bridge.PRODUCT_VERSION
+        assert revision == bridge.BRIDGE_REVISION
         print("PRIVATE_CONFIGURATION")
         return verified()
 
     monkeypatch.setattr(
         bridge,
         "_approved_namespace",
-        lambda: {"publication_lock": lambda _: nullcontext(), "publish": publish},
+        lambda: {"publication_lock": lambda _: nullcontext()},
     )
+    monkeypatch.setattr(bridge.portal_upload_recovery, "publish", publish)
     result = bridge.execute_guarded_publication("operator")
     assert (
         result["status"] == "VERIFIED"

@@ -7,7 +7,7 @@ normal product release.
 """
 
 PRODUCT_NAME = "MTO Treasury System"
-PRODUCT_VERSION = "2.1.32"
+PRODUCT_VERSION = "2.1.33"
 
 API_VERSION = "1.0"
 MIN_CLIENT_VERSION = "1.0"
