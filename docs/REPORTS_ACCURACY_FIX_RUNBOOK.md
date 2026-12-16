@@ -6,6 +6,35 @@ This changes Collection, RPT Receivables Summary, Receivables by Barangay, and R
 
 It does not change tax rates, discount eligibility, or the monthly penalty policy. It contains no database migration, mass recalculation, automatic historical repair, secret rotation, or scheduled-task change.
 
+## Preventing recurring billing-summary mismatches
+
+An ordinary desktop edit can supply an effectivity date without a tax year or
+receipt. The update route infers the billing year. A missing discount or penalty
+on that form is not a reversal. Leave receipt-backed summaries untouched, even
+if the cached cash total is stale. An assessment edit can still update AV.
+When posting an installment, calculate the proposed shares without storing
+them on candidate years. Recalculate from actual links after allocation.
+
+The reconciliation check independently compares both adjustments per billing
+across the entire ledger, including closed accounts. Round the equal share in
+cents, then add or subtract any remainder one cent at a time in allocation
+tax-year / link-ID order. A one-cent difference still blocks acceptance.
+
+Before rollout run `tests/test_billing_adjustment_integrity.py` and repeat
+these scenarios on a disposable MariaDB schema with synthetic records only:
+
+1. Edit the owner on a paid account whose effectivity year has a discount.
+   Verify that the billing timestamp, adjustments, receipt and cash links stay
+   unchanged. Change AV separately and confirm that only the assessment changes.
+2. Post a partial receipt covering two years, with no cash reaching the second.
+   Its pre-existing adjustment must remain intact.
+3. Check a split receipt with an odd cent in the statement, collections list,
+   repair preview and reconciliation. Introduce one cent of drift in the fixture
+   and confirm `BILLING_CHARGE_SUMMARY_MISMATCH` blocks the check.
+
+These are prevention checks, not authorization to repair existing records.
+Never create a test payment or induce drift on the municipal server.
+
 ## Report definitions
 
 - `Payment.amount` is the cash received, including penalty and net of discount. Never add penalty or subtract discount a second time when reporting cash.
