@@ -25,6 +25,12 @@ async function main() {
     for (const [entry, item] of copies) check(item.version === version, 'Every nested copy patched: ' + entry);
   }
   check(fromSerwist('zod/package.json').version === '4.6.7', 'Serwist resolves its supported Zod patch');
+  check(fromSerwist('semver/package.json').version === '7.8.6', 'Serwist resolves patched semver');
+  for (const [entry, item] of Object.entries(lock.packages)) {
+    if (entry.endsWith('node_modules/semver')) {
+      check(['6.3.2', '7.8.6'].includes(item.version), 'Patched semver across both majors: ' + entry);
+    }
+  }
   check(fromBlob('undici/package.json').version === '6.29.1', 'Blob SDK resolves patched Undici');
 
   // Upstream Zod regression: bounds are checked BEFORE per-element parsing.
