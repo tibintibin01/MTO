@@ -99,6 +99,20 @@ MONEY_COLUMNS = {
     "receipt_history": {"amount"},
 }
 
+
+def _adjustment_mismatch_sql(field: str) -> str:
+    # Independent read-only check of the receipt split, in whole cents.
+    # A rounded-up share can leave a *negative* remainder; subtract a
+    # cent from the earliest links in that case. Only fixed column names.
+    remainder = f"(s.{field}_cents - s.{field}_base * s.link_count)"
+    return (
+        f"ABS(COALESCE(b.{field}, 0) * 100 - SUM(s.{field}_base + CASE"
+        f" WHEN {remainder} >= s.position_in_receipt THEN 1"
+        f" WHEN -{remainder} >= s.position_in_receipt THEN -1"
+        " ELSE 0 END)) > 0.5"
+    )
+
+
 COUNT_CHECKS = {
     "orphan_payments": (
         {"payments", "properties"},
@@ -164,13 +178,23 @@ COUNT_CHECKS = {
         {"property_billings", "payment_billings", "payments"},
         "SELECT COUNT(*) FROM ("
         " SELECT b.id FROM property_billings b"
-        " JOIN payment_billings pb ON pb.billing_id = b.id"
-        " JOIN payments p ON p.id = pb.payment_id"
+        " JOIN ("
+        " SELECT links.*,"
+        " ROUND(1.0 * penalty_cents / link_count, 0) AS penalty_base,"
+        " ROUND(1.0 * discount_cents / link_count, 0) AS discount_base"
+        " FROM ("
+        " SELECT pb.billing_id,"
+        " ROUND(COALESCE(p.penalty, 0) * 100, 0) AS penalty_cents,"
+        " ROUND(COALESCE(p.discount, 0) * 100, 0) AS discount_cents,"
+        " COUNT(*) OVER (PARTITION BY pb.payment_id) AS link_count,"
+        " ROW_NUMBER() OVER (PARTITION BY pb.payment_id ORDER BY pb.tax_year, pb.id)"
+        " AS position_in_receipt"
+        " FROM payment_billings pb JOIN payments p ON p.id = pb.payment_id"
+        " ) links"
+        " ) s ON s.billing_id = b.id"
         " GROUP BY b.id, b.penalty, b.discount"
-        " HAVING ABS(COALESCE(b.penalty, 0)"
-        " - COALESCE(SUM(p.penalty), 0)) > 0.005"
-        " OR ABS(COALESCE(b.discount, 0)"
-        " - COALESCE(SUM(p.discount), 0)) > 0.005"
+        f" HAVING {_adjustment_mismatch_sql('penalty')}"
+        f" OR {_adjustment_mismatch_sql('discount')}"
         ") mismatched_charges",
     ),
     "receipt_missing_payment": (

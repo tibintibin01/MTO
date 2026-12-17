@@ -11,7 +11,10 @@ from backend.services.assessment_value_service import (
     assessment_versions,
 )
 from backend.services.tax_year_readiness_service import philippine_today
-from backend.services.payment_adjustments import allocated_adjustment_expr
+from backend.services.payment_adjustments import (
+    allocated_adjustment_expr,
+    equal_adjustment_shares,
+)
 
 MAX_PENALTY_MONTHS = 36
 MONEY = Decimal("0.01")
@@ -356,8 +359,14 @@ def sync_property_billing(
     discount=0.0,
     has_payment=False,
     db_session: Session = None,
+    *,
+    for_allocation=False,
 ):
-    """Creates or updates the billing snapshot for one property and one tax year."""
+    """Sync the assessment without replacing receipt-backed adjustments.
+
+    For a proposed receipt the returned amounts guide allocation only.
+    Only the subsequent link recalculation may post those adjustments.
+    """
     normalized_tax_year = (
         int(tax_year)
         if tax_year and str(tax_year).strip().isdigit()
@@ -386,9 +395,6 @@ def sync_property_billing(
     sef_amount = (assessed_value * sef_rate).quantize(
         Decimal("0.01"), rounding=ROUND_HALF_UP
     )
-    total_amount = basic_amount + sef_amount + penalty - discount
-    initial_amount_paid = total_amount if has_payment else Decimal("0.00")
-
     billing = (
         db_session.query(PropertyBilling)
         .filter(
@@ -399,18 +405,37 @@ def sync_property_billing(
         .first()
     )
 
-    if not billing:
+    if billing is not None and not for_allocation:
+        # The form can send blank, zero or stale charges on an ordinary edit.
+        # Use a locking read even if a stale paid cache says there are no links.
+        if billing.amount_paid or (
+            db_session.query(PaymentBilling.id)
+            .filter(PaymentBilling.billing_id == billing.id)
+            .with_for_update()
+            .first()
+            is not None
+        ):
+            penalty = billing.penalty
+            discount = billing.discount
+        else:
+            billing.penalty = penalty
+            billing.discount = discount
+
+    total_amount = basic_amount + sef_amount + penalty - discount
+    if billing is None:
         billing = PropertyBilling(
             property_id=property_id,
             tax_year=normalized_tax_year,
-            amount_paid=initial_amount_paid,
+            amount_paid=total_amount if has_payment else Decimal("0.00"),
+            penalty=0 if for_allocation else penalty,
+            discount=0 if for_allocation else discount,
         )
         db_session.add(billing)
 
     billing.assessed_value = assessed_value
-    billing.penalty = penalty
-    billing.discount = discount
-    billing.updated_at = datetime.now(timezone.utc)
+    # An owner-only edit should not even move an unchanged billing's timestamp.
+    if db_session.is_modified(billing, include_collections=False):
+        billing.updated_at = datetime.now(timezone.utc)
 
     db_session.flush()  # Get ID
 
@@ -660,30 +685,7 @@ def allocate_payment_amount(billing_rows, amount_paid):
 
 def split_amount_across_years(total_amount, year_count):
     count = max(1, int(year_count or 1))
-    total = Decimal(str(total_amount or 0)).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
-    )
-    if count == 1:
-        return [float(total)]
-
-    shared_amount = (total / Decimal(count)).quantize(
-        Decimal("0.01"), rounding=ROUND_HALF_UP
-    )
-    amounts = [shared_amount for _ in range(count)]
-    difference = total - sum(amounts, Decimal("0.00"))
-    penny = Decimal("0.01")
-    index = 0
-
-    while difference != Decimal("0.00"):
-        if difference > Decimal("0.00"):
-            amounts[index] += penny
-            difference -= penny
-        else:
-            amounts[index] -= penny
-            difference += penny
-        index = (index + 1) % count
-
-    return [float(amount) for amount in amounts]
+    return [float(share) for share in equal_adjustment_shares(total_amount, count)]
 
 
 def normalize_tax_years(value):
@@ -1182,22 +1184,21 @@ def repair_payment_billing_allocations(
         if not dry_run:
             link.amount_paid = expected_amount
 
+    # Preview the same per-link amounts used by recalculate_billing_balances.
+    linked = _billing_allocation_totals_subquery(db_session)
     summary_rows = (
         db_session.query(
             PropertyBilling,
             Property,
-            func.coalesce(func.sum(PaymentBilling.amount_paid), 0),
-            func.coalesce(func.sum(Payment.penalty), 0),
-            func.coalesce(func.sum(Payment.discount), 0),
-            func.count(PaymentBilling.id),
+            linked.c.linked_paid,
+            linked.c.linked_penalty,
+            linked.c.linked_discount,
         )
         .join(Property, Property.id == PropertyBilling.property_id)
-        .outerjoin(PaymentBilling, PaymentBilling.billing_id == PropertyBilling.id)
-        .outerjoin(Payment, Payment.id == PaymentBilling.payment_id)
+        .join(linked, linked.c.billing_id == PropertyBilling.id)
         .filter(
             Property.deleted_at == None,
         )
-        .group_by(PropertyBilling.id, Property.id)
         .all()
     )
 
@@ -1207,10 +1208,7 @@ def repair_payment_billing_allocations(
         linked_paid,
         linked_penalty,
         linked_discount,
-        link_count,
     ) in summary_rows:
-        if int(link_count or 0) <= 0:
-            continue
         expected_paid = Decimal(str(linked_paid or 0)).quantize(
             Decimal("0.01"), rounding=ROUND_HALF_UP
         )
@@ -1232,8 +1230,8 @@ def repair_payment_billing_allocations(
 
         if (
             abs(current_paid - expected_paid) <= Decimal("0.01")
-            and abs(current_penalty - expected_penalty) <= Decimal("0.01")
-            and abs(current_discount - expected_discount) <= Decimal("0.01")
+            and current_penalty == expected_penalty
+            and current_discount == expected_discount
         ):
             continue
 
@@ -1298,23 +1296,8 @@ def get_property_billing_history(
     # its payment links once and join that result instead of executing four
     # correlated payment subqueries for every billing row and every repeated
     # balance expression in the SELECT.
-    allocation_totals = (
-        db_session.query(
-            PaymentBilling.billing_id.label("billing_id"),
-            func.count(PaymentBilling.id).label("linked_count"),
-            func.coalesce(func.sum(PaymentBilling.amount_paid), 0).label("linked_paid"),
-            func.coalesce(func.sum(Payment.penalty), 0).label("linked_penalty"),
-            func.coalesce(func.sum(Payment.discount), 0).label("linked_discount"),
-        )
-        .join(Payment, Payment.id == PaymentBilling.payment_id)
-        .join(PropertyBilling, PropertyBilling.id == PaymentBilling.billing_id)
-    )
-    if property_id:
-        allocation_totals = allocation_totals.filter(
-            PropertyBilling.property_id == int(property_id)
-        )
-    allocation_totals = allocation_totals.group_by(PaymentBilling.billing_id).subquery(
-        "property_allocation_totals"
+    allocation_totals = _billing_allocation_totals_subquery(
+        db_session, property_ids=[int(property_id)] if property_id else None
     )
 
     linked_count = func.coalesce(allocation_totals.c.linked_count, 0)
@@ -1837,7 +1820,7 @@ def _billing_effective_amount_exprs(
     }
 
 
-def _billing_allocation_totals_subquery(db_session: Session):
+def _billing_allocation_totals_subquery(db_session: Session, *, property_ids=None):
     """Aggregate linked payment amounts once for municipality-wide reports.
 
     ``_billing_effective_amount_exprs`` intentionally uses correlated lookups
@@ -1848,22 +1831,22 @@ def _billing_allocation_totals_subquery(db_session: Session):
     the same fallback rules while allowing the report to join the allocation
     totals in one pass.
     """
-    return (
-        db_session.query(
-            PaymentBilling.billing_id.label("billing_id"),
-            func.count(PaymentBilling.id).label("linked_count"),
-            func.coalesce(func.sum(PaymentBilling.amount_paid), 0).label("linked_paid"),
-            func.coalesce(
-                func.sum(allocated_adjustment_expr(db_session, Payment.penalty)), 0
-            ).label("linked_penalty"),
-            func.coalesce(
-                func.sum(allocated_adjustment_expr(db_session, Payment.discount)), 0
-            ).label("linked_discount"),
-        )
-        .join(Payment, Payment.id == PaymentBilling.payment_id)
-        .group_by(PaymentBilling.billing_id)
-        .subquery()
-    )
+    totals = db_session.query(
+        PaymentBilling.billing_id.label("billing_id"),
+        func.count(PaymentBilling.id).label("linked_count"),
+        func.coalesce(func.sum(PaymentBilling.amount_paid), 0).label("linked_paid"),
+        func.coalesce(
+            func.sum(allocated_adjustment_expr(db_session, Payment.penalty)), 0
+        ).label("linked_penalty"),
+        func.coalesce(
+            func.sum(allocated_adjustment_expr(db_session, Payment.discount)), 0
+        ).label("linked_discount"),
+    ).join(Payment, Payment.id == PaymentBilling.payment_id)
+    if property_ids is not None:
+        totals = totals.join(
+            PropertyBilling, PropertyBilling.id == PaymentBilling.billing_id
+        ).filter(PropertyBilling.property_id.in_(property_ids))
+    return totals.group_by(PaymentBilling.billing_id).subquery()
 
 
 def _billing_effective_amount_exprs_from_allocations(allocation_totals):
@@ -3603,23 +3586,9 @@ def get_collections_worklist(
 
     # Aggregate payment links once. Four correlated subqueries per billing row
     # made this endpoint progressively slower as the ledger grew.
-    allocation_totals = (
-        db_session.query(
-            PaymentBilling.billing_id.label("billing_id"),
-            func.count(PaymentBilling.id).label("linked_count"),
-            func.coalesce(func.sum(PaymentBilling.amount_paid), 0).label("linked_paid"),
-            func.coalesce(func.sum(Payment.penalty), 0).label("linked_penalty"),
-            func.coalesce(func.sum(Payment.discount), 0).label("linked_discount"),
-        )
-        .join(Payment, Payment.id == PaymentBilling.payment_id)
-        .group_by(PaymentBilling.billing_id)
+    allocation_totals = _billing_allocation_totals_subquery(
+        db_session, property_ids=exact_property_ids
     )
-    if exact_property_ids is not None:
-        allocation_totals = allocation_totals.join(
-            PropertyBilling,
-            PropertyBilling.id == PaymentBilling.billing_id,
-        ).filter(PropertyBilling.property_id.in_(exact_property_ids))
-    allocation_totals = allocation_totals.subquery()
 
     replacement_cutoffs = _replacement_cutoffs_subquery(db_session)
 

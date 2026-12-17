@@ -221,6 +221,7 @@ def test_reports_workflow_reapproves_before_checks_and_serializes_source_activat
         ("v2.1.27", "v2.1.26"),
         ("v2.1.30", "v2.1.27"),
         ("v2.1.33", "v2.1.30"),
+        ("v2.1.34", "v2.1.33"),
     ],
 )
 def test_bridge_transition_requires_the_immediate_supported_predecessor(tag, previous):
@@ -253,6 +254,7 @@ def test_unreviewed_future_bridge_transition_is_rejected():
         "2.1.26",
         "2.1.27",
         "2.1.30",
+        "2.1.33",
     ],
 )
 def test_next_release_requires_exact_verified_publisher_approval(
@@ -300,6 +302,7 @@ def test_next_release_requires_exact_verified_publisher_approval(
         ("2.1.26", "2.1.27"),
         ("2.1.27", "2.1.30"),
         ("2.1.30", "2.1.33"),
+        ("2.1.33", "2.1.34"),
     ],
 )
 def test_interrupted_reapproval_requires_the_exact_release_transition(

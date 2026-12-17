@@ -1475,6 +1475,10 @@ def _refresh_dashboard_stats_after_payment(db_session: Session):
 def _sync_financial_records(prop_id, data, db_session: Session):
     """Synchronizes property billings and payments based on the saved property data."""
     tax_years = billing.normalize_tax_years(data.get("Tax Year"))
+    # Cash is allocated oldest first, and adjustment remainders follow
+    # tax year, not the order typed. Keep the receipt's year text below.
+    if all(str(year).isdigit() for year in tax_years):
+        tax_years.sort(key=int)
     av = clean_currency(data.get("Assessed Value"))
     pen = clean_currency(data.get("Penalty"))
     disc = clean_currency(data.get("Discount"))
@@ -1518,7 +1522,13 @@ def _sync_financial_records(prop_id, data, db_session: Session):
             # row paid. Pre-filling every selected year as fully paid causes a
             # partial multi-year receipt to settle years that received nothing.
             billing.sync_property_billing(
-                prop_id, year, a_s, p_s, d_s, has_payment=False, db_session=db_session
+                prop_id,
+                year,
+                a_s,
+                p_s,
+                d_s,
+                db_session=db_session,
+                for_allocation=should_pay,
             )
         )
 
