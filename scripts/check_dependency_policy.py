@@ -464,6 +464,8 @@ def check_frontend_transitive_security(
             "minimatch": "11.0.13",
             "minimatch-modern": "11.0.13",
             "cross-spawn": "7.1.1",
+            "es-toolkit": "1.53.1",
+            "postcss-selector-parser": "7.1.8",
         }.items():
             if package_path.endswith("node_modules/" + name):
                 if (
@@ -775,6 +777,8 @@ def validate_repository(
             "pip install --dry-run --require-hashes -r dev-requirements.lock",
             "dev-requirements.lock",
             "pip-audit -r requirements.lock",
+            "pip-audit -r dev-requirements.lock",
+            "python -I -B scripts/desktop_dependency_gate.py --ci",
             "npm run audit:security",
             "npm run test:audit-policy",
         ],
@@ -797,6 +801,10 @@ def validate_repository(
         / "deploy.yml": [
             "dev-requirements.lock",
             "pip-audit -r requirements.lock",
+            "pip-audit -r dev-requirements.lock",
+            "python -I -B scripts/desktop_dependency_gate.py --ci",
+            'if [[ "$GITHUB_EVENT_NAME" != "push" ]]; then',
+            'if [[ "$GITHUB_REF" == "refs/tags/v2.1.35" ]]; then',
             "workflow_dispatch:",
             "if: github.event_name == 'workflow_dispatch' && inputs.deploy_production == true",
             "MTO_JWT_SECRET: ci_only_not_for_production_0123456789_ABCDEFGHIJKLMNOPQRSTUVWXYZ",

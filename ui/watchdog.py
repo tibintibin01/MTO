@@ -1,196 +1,315 @@
-from datetime import datetime
+"""Desktop inactivity guard. Never serialize, save or rebuild an editor on lock."""
+
+import queue
+import threading
+import time
+import tkinter as tk
+
+from api_clients import api_helper as api
+from api_clients import auth_service as auth
 from utils import tr
-import customtkinter as ctk
+
+
+def _message(key):
+    return tr("common.session_lock." + key)
 
 
 class SessionWatchdog:
-    """
-    Monitors user inactivity and logs out after timeout_minutes of no
-    keyboard or mouse activity.
+    IDLE_SECONDS = 3 * 60 * 60
+    WARNING_SECONDS = 120
 
-    Shows a 2-minute warning dialog before logging out so the user can
-    click "Stay Logged In" to reset the timer without losing their work.
-    """
-
-    WARNING_SECONDS = 120  # Show warning 2 minutes before logout
-
-    def __init__(self, parent, timeout_minutes, logout_callback):
+    def __init__(self, parent, user, on_lock, on_unlock):
         self.parent = parent
-        self.timeout_minutes = timeout_minutes
-        self.logout_callback = logout_callback
-        self.last_activity = datetime.now()
-        self._warning_shown = False
-        self._warning_win = None
-
-    def reset(self):
-        """Called on any keyboard or mouse event to reset the inactivity timer."""
-        self.last_activity = datetime.now()
-        # If the warning dialog is open, close it — user is active
-        if self._warning_shown and self._warning_win:
-            try:
-                self._warning_win.destroy()
-            except Exception:
-                pass
-            self._warning_shown = False
-            self._warning_win = None
+        self.owner = {key: user[key] for key in ("id", "username", "role")}
+        self.on_lock = on_lock
+        self.on_unlock = on_unlock
+        self.locked = False
+        self.last_activity = time.monotonic()
+        self._warning = None
+        self._dialog = None
+        self._windows = {}
+        self._timer = None
+        self._tag = "MTOActivity"
 
     def start_monitoring(self):
-        # API requests clear local credentials when the server reports that
-        # this workstation's session was revoked. Detect that state here so
-        # the desktop returns to login instead of continuing with a dead
-        # session or displaying a misleading offline indicator.
-        from api_clients.api_helper import get_token
+        # Check *before* ordinary widget bindings, including shortcuts returning
+        # "break" and the first click after a computer wakes from sleep.
+        for event in ("<KeyPress>", "<ButtonPress>", "<MouseWheel>"):
+            self.parent.bind_class(self._tag, event, self._activity)
+        self.parent.bind_class(self._tag, "<FocusOut>", self._focus_out)
+        self.parent.bind_all("<Map>", self._mapped, add="+")
+        self.parent.bind("<Destroy>", self._on_destroy, add="+")
+        self._watch_tree(self.parent)
+        self._monitor()
 
-        if not get_token():
-            self._warning_shown = False
-            self._warning_win = None
-            self.logout_callback()
+    def _watch_tree(self, widget):
+        self._watch(widget)
+        for child in widget.winfo_children():
+            self._watch_tree(child)
+
+    def _watch(self, widget):
+        tags = widget.bindtags()
+        if self._tag not in tags:
+            widget.bindtags((self._tag, *tags))
+
+    def _focus_out(self, event):
+        # Hiding a form must not trigger field completion or a new preview.
+        if self.locked and event.widget.winfo_toplevel() is not self._dialog:
+            return "break"
+
+    def _mapped(self, event):
+        widget = event.widget
+        if not isinstance(widget, tk.Misc):
             return
+        self._watch(widget)
+        if (
+            self.locked
+            and widget is not self._dialog
+            and isinstance(widget, (tk.Tk, tk.Toplevel))
+        ):
+            self._hide(widget)
 
-        elapsed = (datetime.now() - self.last_activity).total_seconds()
-        timeout_secs = self.timeout_minutes * 60
-
-        if elapsed >= timeout_secs:
-            # Time's up — log out
-            self._warning_shown = False
-            self._warning_win = None
-            self.logout_callback()
+    def _activity(self, event):
+        if self.locked:
+            if event.widget.winfo_toplevel() is not self._dialog:
+                return "break"
             return
+        if self._due():
+            self.lock()
+            return "break"
+        self.last_activity = time.monotonic()
+        if self._warning:
+            self._dismiss_warning()
+            if not event.widget.winfo_exists():
+                return "break"
 
-        # Show warning when 2 minutes remain
-        warning_threshold = timeout_secs - self.WARNING_SECONDS
-        if elapsed >= warning_threshold and not self._warning_shown:
-            self._warning_shown = True
-            remaining = int(timeout_secs - elapsed)
-            self.parent.after(0, lambda: self._show_warning(remaining))
-
-        # Check every 30 seconds
-        self.parent.after(30000, self.start_monitoring)
-
-    def _show_warning(self, remaining_seconds):
-        """Shows a non-blocking warning dialog with a countdown."""
-        if self._warning_win:
-            return  # Already showing
-
-        remaining_min = max(1, remaining_seconds // 60)
-
-        win = ctk.CTkToplevel(self.parent)
-        win.title("")
-        win.resizable(False, False)
-        win.attributes("-topmost", True)
-        win.overrideredirect(True)
-        self._warning_win = win
-
-        # Center over parent
-        dw, dh = 400, 220
-        px = self.parent.winfo_rootx() + (self.parent.winfo_width() // 2) - (dw // 2)
-        py = self.parent.winfo_rooty() + (self.parent.winfo_height() // 2) - (dh // 2)
-        win.geometry(f"{dw}x{dh}+{px}+{py}")
-
-        outer = ctk.CTkFrame(
-            win,
-            fg_color=("#1e2530", "#1e2530"),
-            corner_radius=16,
-            border_width=1,
-            border_color=("#e67e22", "#e67e22"),
+    def _due(self):
+        return (
+            not api.get_token()
+            or time.monotonic() - self.last_activity >= self.IDLE_SECONDS
         )
-        outer.pack(fill="both", expand=True, padx=2, pady=2)
 
-        body = ctk.CTkFrame(outer, fg_color="transparent")
-        body.pack(fill="x", padx=22, pady=(20, 12))
+    def _on_destroy(self, event):
+        if event.widget is self.parent and self._timer is not None:
+            self.parent.after_cancel(self._timer)
+            self._timer = None
 
-        icon_fr = ctk.CTkFrame(body, width=48, height=48, corner_radius=24, fg_color="#e67e22")
-        icon_fr.pack(side="left", padx=(0, 14))
-        icon_fr.pack_propagate(False)
-        ctk.CTkLabel(icon_fr, text="⏱", font=("Segoe UI Emoji", 20), text_color="white").place(relx=0.5, rely=0.5, anchor="center")
+    def _monitor(self):
+        self._timer = self.parent.after(1000, self._monitor)
+        self._tick()
 
-        text_fr = ctk.CTkFrame(body, fg_color="transparent")
-        text_fr.pack(side="left", fill="both", expand=True)
-        ctk.CTkLabel(text_fr, text="Session Expiring Soon", font=("Segoe UI", 13, "bold"), text_color="white", anchor="w").pack(fill="x")
-        ctk.CTkLabel(
-            text_fr,
-            text=f"You will be logged out in ~{remaining_min} minute(s)\ndue to inactivity.",
-            font=("Segoe UI", 10),
-            text_color="#8b949e",
-            anchor="w",
-            justify="left",
-        ).pack(fill="x", pady=(4, 0))
+    def _tick(self):
+        if self.locked:
+            # A late modal may still call grab_set() after it was hidden.
+            if self._dialog and self._current_grab() is not self._dialog:
+                self._dialog.grab_set()
+        else:
+            if self._due():
+                self.lock()
+            elif (
+                time.monotonic() - self.last_activity
+                >= self.IDLE_SECONDS - self.WARNING_SECONDS
+            ):
+                if not self._warning:
+                    self._warn()
 
-        ctk.CTkFrame(outer, height=1, fg_color="#2c3e50").pack(fill="x")
+    def _current_grab(self):
+        try:
+            return self.parent.grab_current()
+        except (tk.TclError, KeyError):
+            # Some native menus and combo popdowns have no Python widget.
+            return None
 
-        btn_fr = ctk.CTkFrame(outer, fg_color="transparent")
-        btn_fr.pack(fill="x", padx=18, pady=14)
+    def _warn(self):
+        # Do not open a new window: stealing focus can finish a payment field.
+        target = self._current_grab() or self.parent
+        self._warning = tk.Label(
+            target.winfo_toplevel(),
+            text=_message("warning"),
+            font=("Segoe UI", 11),
+            padx=18,
+            pady=10,
+            bg="#102338",
+            fg="white",
+        )
+        self._watch(self._warning)
+        self._warning.place(relx=0.5, y=8, anchor="n")
 
-        def stay():
-            self.reset()  # reset() will close the window
+    def _dismiss_warning(self):
+        if self._warning:
+            self._warning.destroy()
+            self._warning = None
 
-        def logout_now():
-            win.destroy()
-            self._warning_shown = False
-            self._warning_win = None
-            self.logout_callback()
+    def _hide(self, window):
+        state = window.state()
+        if state != "withdrawn":
+            self._windows.setdefault(window, state)
+            window.withdraw()
 
-        ctk.CTkButton(
-            btn_fr, text="Log Out Now", command=logout_now,
-            fg_color="#2c3e50", hover_color="#34495e", text_color="#8b949e",
-            font=("Segoe UI", 11), height=34, corner_radius=8, width=110,
-        ).pack(side="right", padx=(8, 0))
+    def _open_windows(self, widget):
+        for child in widget.winfo_children():
+            yield from self._open_windows(child)
+        if isinstance(widget, (tk.Tk, tk.Toplevel)):
+            yield widget
 
-        ctk.CTkButton(
-            btn_fr, text="  ✓  Stay Logged In", command=stay,
-            fg_color="#e67e22", hover_color="#f39c12", text_color="white",
-            font=("Segoe UI", 12, "bold"), height=34, corner_radius=8, width=160,
-        ).pack(side="right")
+    def lock(self):
+        if self.locked:
+            return
+        self.locked = True
+        previous = api.lock_workspace()
+        self._dismiss_warning()
+        try:
+            self._focus = self.parent.focus_get()
+        except (tk.TclError, KeyError):
+            self._focus = None
+        self._grab = self._current_grab()
+        if isinstance(self._grab, tk.Menu):
+            self._grab.unpost()
+            self._grab = None
+        if self._grab:
+            self._grab.grab_release()
+        # Hide children first so a transient's original state is not lost
+        # when Windows hides its owner. Keep the live widgets and all drafts.
+        for window in list(self._open_windows(self.parent)):
+            self._hide(window)
+        self._show_unlock()
+        self.on_lock()
+        if previous:
+            threading.Thread(
+                target=auth.revoke_detached_session, args=(previous,), daemon=True
+            ).start()
 
-        win.bind("<Return>", lambda e: stay())
-        win.bind("<Escape>", lambda e: stay())
-        win.focus_set()
+    def _restore(self, access, refresh):
+        api.finish_workspace_lock(access_token=access, refresh_token=refresh)
+        self.last_activity = time.monotonic()
+        self.locked = False
+        self._dialog.grab_release()
+        self._dialog.destroy()
+        self._dialog = None
+        for window, state in reversed(self._windows.items()):
+            if window.winfo_exists():
+                window.state(state)
+        self._windows.clear()
+        if self._grab and self._grab.winfo_exists():
+            self._grab.grab_set()
+        if self._focus and self._focus.winfo_exists():
+            self._focus.focus_set()
+        self.on_unlock()
 
+    def _show_unlock(self):
+        # Not transient: the parent and all other workstation windows are hidden.
+        win = self._dialog = tk.Toplevel(self.parent)
+        win.title(_message("window"))
+        win.protocol("WM_DELETE_WINDOW", win.iconify)
+        win.resizable(False, False)
+        bg = "#102338"
+        win.configure(bg=bg, padx=30, pady=24)
 
-def show_session_expired_dialog(parent, on_confirm):
-    expired_win = ctk.CTkToplevel(parent)
-    expired_win.title("")
-    expired_win.resizable(False, False)
-    expired_win.attributes("-topmost", True)
-    expired_win.overrideredirect(True)
+        def label(text, size=11, color="#d4e3f1", weight="normal"):
+            widget = tk.Label(
+                win,
+                text=text,
+                bg=bg,
+                fg=color,
+                font=("Segoe UI", size, weight),
+                anchor="w",
+                justify="left",
+                wraplength=380,
+            )
+            widget.pack(fill="x", pady=4)
+            return widget
 
-    dw, dh = 400, 200
-    px = parent.winfo_rootx() + (parent.winfo_width() // 2) - (dw // 2)
-    py = parent.winfo_rooty() + (parent.winfo_height() // 2) - (dh // 2)
-    expired_win.geometry(f"{dw}x{dh}+{px}+{py}")
+        label("MUNICIPAL TREASURY", 10, "#55ceea", "bold")
+        label(_message("title"), 19, "#ffffff", "bold")
+        label(_message("drafts"))
+        label(
+            _message("password").format(username=self.owner["username"]),
+            11,
+            "#ffffff",
+            "bold",
+        )
+        self._password = tk.Entry(
+            win, show="•", exportselection=False, font=("Segoe UI", 14), width=34
+        )
+        self._password.pack(fill="x", ipady=6)
+        win.bind("<Unmap>", self._abandon_unlock)
+        self._message = label("", 10, "#ffcf80")
+        self._message.configure(height=3)
+        self._unlock = tk.Button(
+            win,
+            text=_message("unlock"),
+            font=("Segoe UI", 11, "bold"),
+            bg="#0b736b",
+            fg="white",
+            relief="flat",
+            pady=9,
+            command=self._submit,
+        )
+        self._unlock.pack(fill="x")
+        win.bind("<Return>", self._submit)
+        win.update_idletasks()
+        x = max(0, (win.winfo_screenwidth() - win.winfo_reqwidth()) // 2)
+        y = max(0, (win.winfo_screenheight() - win.winfo_reqheight()) // 2)
+        win.geometry(f"+{x}+{y}")
+        win.grab_set()
+        self._password.focus_set()
 
-    outer = ctk.CTkFrame(
-        expired_win,
-        fg_color=("#1e2530", "#1e2530"),
-        corner_radius=16,
-        border_width=1,
-        border_color=("#e74c3c", "#e74c3c"),
-    )
-    outer.pack(fill="both", expand=True, padx=2, pady=2)
+    def _abandon_unlock(self, event):
+        if event.widget is self._dialog and self.locked:
+            self._password.delete(0, "end")
+            self._abandoned = True
 
-    body = ctk.CTkFrame(outer, fg_color="transparent")
-    body.pack(fill="x", padx=22, pady=(22, 12))
+    def _submit(self, event=None):
+        if not self.locked or self._unlock["state"] == "disabled":
+            return
+        password = self._password.get()
+        self._password.delete(0, "end")
+        if not password:
+            self._message.configure(text=_message("required"))
+            return
+        self._abandoned = False
+        self._password.configure(state="disabled")
+        self._unlock.configure(state="disabled")
+        self._message.configure(text=_message("verifying"))
+        result = queue.SimpleQueue()
+        threading.Thread(
+            target=self._authenticate, args=(password, result), daemon=True
+        ).start()
+        self._dialog.after(80, self._poll, result)
 
-    icon_fr = ctk.CTkFrame(body, width=48, height=48, corner_radius=24, fg_color="#e74c3c")
-    icon_fr.pack(side="left", padx=(0, 14))
-    icon_fr.pack_propagate(False)
-    ctk.CTkLabel(icon_fr, text="🔒", font=("Segoe UI Emoji", 20), text_color="white").place(relx=0.5, rely=0.5, anchor="center")
+    def _authenticate(self, password, result):
+        try:
+            credentials = auth.verify_workspace_owner(self.owner, password)
+        except auth.InvalidCredentialsError:
+            message = _message("invalid")
+        except auth.AccountLockedError:
+            message = _message("locked")
+        except (auth.AccountDisabledError, auth.WorkspaceAccountChanged):
+            message = _message("changed")
+        except Exception:
+            message = _message("offline")
+        else:
+            result.put(credentials)
+            return
+        result.put(message)
 
-    text_fr = ctk.CTkFrame(body, fg_color="transparent")
-    text_fr.pack(side="left", fill="both", expand=True)
-    ctk.CTkLabel(text_fr, text=tr("common.session_expired_title"), font=("Segoe UI", 13, "bold"), text_color="white", anchor="w").pack(fill="x")
-    ctk.CTkLabel(text_fr, text=tr("common.session_expired_msg"), font=("Segoe UI", 10), text_color="#8b949e", anchor="w", wraplength=240, justify="left").pack(fill="x", pady=(4, 0))
-
-    ctk.CTkFrame(outer, height=1, fg_color="#2c3e50").pack(fill="x")
-
-    btn_fr = ctk.CTkFrame(outer, fg_color="transparent")
-    btn_fr.pack(fill="x", padx=18, pady=14)
-
-    ctk.CTkButton(
-        btn_fr, text="  Log In Again", command=on_confirm,
-        fg_color="#e74c3c", hover_color="#c0392b", text_color="white",
-        font=("Segoe UI", 12, "bold"), height=36, corner_radius=8,
-    ).pack(fill="x")
-
-    expired_win.bind("<Return>", lambda e: on_confirm())
-    expired_win.focus_set()
+    def _poll(self, result):
+        try:
+            outcome = result.get_nowait()
+        except queue.Empty:
+            self._dialog.after(80, self._poll, result)
+            return
+        if self._abandoned and not isinstance(outcome, str):
+            # A minimized prompt must never expose an unattended desktop
+            # when an earlier password check finally completes.
+            threading.Thread(
+                target=auth.revoke_detached_session, args=(outcome[1],), daemon=True
+            ).start()
+            outcome = _message("cancelled")
+        if isinstance(outcome, str):
+            self._message.configure(text=outcome)
+            self._unlock.configure(state="normal")
+            self._password.configure(state="normal")
+            self._password.focus_set()
+        else:
+            self._restore(*outcome)

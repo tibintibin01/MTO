@@ -24,6 +24,8 @@ SHARED_CLIENT_FILES = (
 )
 FORBIDDEN_IMPORTS = frozenset(
     {
+        "PIL.ImageMath",
+        "PIL._imagingmath",
         "alembic",
         "backend",
         "boto3",
@@ -78,6 +80,10 @@ def _imports(path: Path) -> Iterable[tuple[int, str]]:
                 yield node.lineno, alias.name
         elif isinstance(node, ast.ImportFrom) and node.module:
             yield node.lineno, node.module
+            # Also catch "from PIL import ImageMath as ..." and similar imports.
+            for alias in node.names:
+                if node.module + "." + alias.name in FORBIDDEN_IMPORTS:
+                    yield node.lineno, node.module + "." + alias.name
 
 
 def verify_source_boundary() -> list[str]:
@@ -183,6 +189,18 @@ def verify_pyz_manifest(path: Path) -> list[str]:
     return []
 
 
+def verify_frozen_image_modules(executable: Path) -> list[str]:
+    """Native extensions are in the one-file archive, not the Python manifest."""
+    from PyInstaller.archive.readers import CArchiveReader
+
+    archive = CArchiveReader(str(executable))
+    for member in archive.toc:
+        filename = member.replace("\\", "/").rsplit("/", 1)[-1]
+        if filename.lower().split(".", 1)[0] in {"_imagingmath", "imagemath"}:
+            return ["desktop executable contains a prohibited image math module"]
+    return []
+
+
 def verify_distribution(path: Path) -> list[str]:
     if not path.exists():
         return [f"distribution directory does not exist: {path}"]
@@ -229,6 +247,10 @@ def main() -> int:
         errors.extend(verify_distribution(args.distribution.resolve()))
     if args.pyz_manifest is not None:
         errors.extend(verify_pyz_manifest(args.pyz_manifest.resolve()))
+        if args.distribution is not None:
+            errors.extend(
+                verify_frozen_image_modules(args.distribution / "Treasury.exe")
+            )
 
     if errors:
         print("DESKTOP TRUST BOUNDARY: FAIL")

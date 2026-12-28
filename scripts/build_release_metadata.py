@@ -59,6 +59,10 @@ RELEASE_MATERIALS = (
     "build_pyinstaller.ps1",
     "build_installer.ps1",
     "scripts/build_release_metadata.py",
+    "scripts/pillow_backport.py",
+    "scripts/desktop_dependency_gate.py",
+    "scripts/check_dependency_policy.py",
+    ".github/workflows/ci.yml",
     "scripts/verify_desktop_trust_boundary.py",
     "installer/MTO_Treasury_Setup.iss",
     ".github/workflows/deploy.yml",
@@ -325,6 +329,22 @@ def _require_release_config_version(distribution: Path, expected_version: str) -
 def build_cyclonedx_sbom(root: Path, identity: dict) -> dict:
     lock_path = _require_file(root, "requirements.lock", "MATERIAL_MISSING")
     components = parse_locked_components(lock_path)
+    if identity["product_version"] == "2.1.35":
+        for component in components:
+            if (
+                component["name"].lower() == "pillow"
+                and component["version"] == "13.0.0"
+            ):
+                component["properties"] = [
+                    {
+                        "name": "mto:desktop-build:backport",
+                        "value": "CVE-2026-137940:python-pillow/Pillow@f1d7ae17507a9131ee5f7599dd045a6ef4d40e08",
+                    },
+                    {
+                        "name": "mto:desktop-build:excluded",
+                        "value": "PIL.ImageMath,PIL._imagingmath",
+                    },
+                ]
     application_ref = "pkg:generic/mto-treasury@" + quote(
         str(identity["product_version"])
     )

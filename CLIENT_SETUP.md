@@ -100,7 +100,8 @@ python -m scripts.check_api_readiness --timeout-seconds 90
  To achieve a 10/10 Engineering Rating and ensure government compliance, the following protocols are baked into the architecture:
  
 - **Cryptographic Credentials:** All user passwords are hashed using **PBKDF2-SHA256** with 200,000 iterations. Plaintext or MD5 storage is strictly forbidden.
-- **Session Governance:** The system monitors activity heartbeats. If a terminal is idle for **15 minutes**, the session is automatically terminated to prevent unauthorized physical access.
+- **Desktop auto-lock:** After **3 hours** without typing, clicking or scrolling in MTO, the desktop locks instead of logging out. A reminder appears two minutes beforehand. Unlock with the same user's password and a connection to the server. If verification fails, leave MTO open and retry once the problem is resolved.
+- **Unsaved work:** The lock keeps forms in memory. It does not save, submit or replay payments. If a payment was already submitted, check its status before attempting another. Closing the application, signing out, restarting or losing power can discard unsaved work. Lock Windows when stepping away; the MTO lock only covers MTO.
 - **Data at Rest Protection:** Ensure the host machine uses BitLocker or a similar full-disk encryption tool to protect the MySQL data directory from physical drive theft.
 - **Audit Non-Repudiation:** Every action (Edit/Delete/Payment) is cryptographically signed in the `audit_logs` table with the User ID and a Server-Side Timestamp.
  

@@ -29,7 +29,7 @@ from ui.command_palette import CommandPalette
 from ui.status_bar import ConnectivityStatusBar
 from ui.dashboard_home import DashboardHomePage
 from ui.help_page import SystemHelpPage
-from ui.watchdog import SessionWatchdog, show_session_expired_dialog
+from ui.watchdog import SessionWatchdog
 from ui.notifications import NotificationListener
 from ui.conflict_resolver import ConflictArbitrationModal
 
@@ -81,7 +81,9 @@ class DashboardApp(ctk.CTk):
         self.progress_overlays = {}
 
         # 1. Initialize Specialized Coordinators
-        self.watchdog = SessionWatchdog(self, 60, self.logout_automatic)
+        self.watchdog = SessionWatchdog(
+            self, user_data, self._pause_notifications, self._resume_notifications
+        )
         self.notifier = NotificationListener({
             "on_open": lambda: self.after(0, self.status_bar.set_ws_status, True),
             "on_close": lambda: self.after(0, self.status_bar.set_ws_status, False),
@@ -107,9 +109,13 @@ class DashboardApp(ctk.CTk):
         self.bind("<Control-k>", lambda e: self.open_command_palette())
         self.bind("<Control-K>", lambda e: self.open_command_palette())
         
-        # Bind global interactions to reset the watchdog
-        self.bind_all("<Any-KeyPress>", lambda e: self.watchdog.reset())
-        self.bind_all("<Any-Button>", lambda e: self.watchdog.reset())
+    def _pause_notifications(self):
+        self.notifier.stop()
+
+    def _resume_notifications(self):
+        # The old listener may still be finishing a close handshake.
+        self.notifier = NotificationListener(self.notifier.callbacks)
+        self.notifier.start()
 
     def setup_main_window(self):
         self.title(f"Municipal Revenue System | {self.username.upper()}")
@@ -144,6 +150,8 @@ class DashboardApp(ctk.CTk):
         self.status_bar.grid(row=1, column=0, columnspan=2, sticky="ew")
 
     def load_page(self, page_class):
+        if self.watchdog.locked:
+            return
         try:
             for widget in self.main_area.winfo_children():
                 widget.destroy()
@@ -170,7 +178,6 @@ class DashboardApp(ctk.CTk):
             else:
                 self.current_page = page_class(self.main_area, self.user_data)
             
-            self.watchdog.reset()
         except Exception as e:
             ErrorDialog(self, tr("common.system_error"), f"Failed to load page: {str(e)}")
 
@@ -309,12 +316,14 @@ class DashboardApp(ctk.CTk):
         self.after(0, update_ui)
 
     def open_command_palette(self):
+        if self.watchdog.locked:
+            return
         CommandPalette(self, self.user_data, self.handle_palette_selection)
 
     def dispatch_hotkey(self, action):
         # Modal forms bind their own shortcuts. Never start a second workflow
         # behind a confirmation/import/editor dialog.
-        if self.grab_current() is not None:
+        if self.watchdog.locked or self.grab_current() is not None:
             return "break"
         method_name = {"new": "open_add_modal", "save": "save", "cancel": "cancel"}.get(action)
         handler = getattr(getattr(self, "current_page", None), method_name, None) if method_name else None
@@ -323,6 +332,8 @@ class DashboardApp(ctk.CTk):
         return "break"
 
     def _open_help_from_keyboard(self, _event=None):
+        if self.watchdog.locked:
+            return "break"
         self.sidebar._set_active("help")
         self.load_page(SystemHelpPage)
         return "break"
@@ -504,24 +515,6 @@ class DashboardApp(ctk.CTk):
         dialog.bind("<space>", lambda e: confirm())
         # Force keyboard focus to the dialog so bindings fire immediately
         dialog.focus_set()
-
-    def logout_automatic(self):
-        self.notifier.stop()
-        auth.logout()
-        self.logged_out = True
-        expired_win = ctk.CTkToplevel(self)
-        expired_win.title(tr("common.session_expired_title"))
-        expired_win.geometry("450x250")
-        expired_win.attributes("-topmost", True)
-        expired_win.grab_set()
-        expired_win.update_idletasks()
-        x, y = self.winfo_x() + (self.winfo_width() // 2) - 225, self.winfo_y() + (self.winfo_height() // 2) - 125
-        expired_win.geometry(f"+{x}+{y}")
-        content = ctk.CTkFrame(expired_win, fg_color="transparent")
-        content.pack(expand=True, fill="both", padx=30, pady=30)
-        ctk.CTkLabel(content, text="🚨 " + tr("common.session_expired_title"), font=("Segoe UI", 20, "bold"), text_color="#e74c3c").pack(pady=(0, 10))
-        ctk.CTkLabel(content, text=tr("common.session_expired_msg"), font=("Segoe UI", 12), wraplength=350).pack(pady=10)
-        ctk.CTkButton(content, text=tr("common.ok"), command=self.destroy, fg_color="#e74c3c", hover_color="#c0392b", width=120).pack(pady=(15, 0))
 
     def open_sync_manager(self):
         """Opens a modal to view and manage the offline sync queue."""

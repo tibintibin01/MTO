@@ -1,3 +1,4 @@
+from scripts import verify_desktop_trust_boundary as boundary
 from scripts.verify_desktop_trust_boundary import (
     verify_distribution,
     verify_pyz_manifest,
@@ -12,6 +13,37 @@ def test_desktop_source_boundary_is_clean():
 
 def test_desktop_spec_boundary_is_clean():
     assert verify_spec_boundary() == []
+
+
+def test_unused_pillow_math_cannot_enter_desktop(tmp_path, monkeypatch):
+    source = tmp_path / "synthetic.py"
+    source.write_text(
+        "from PIL import ImageMath as math\nimport PIL._imagingmath\n",
+        encoding="utf-8",
+    )
+    monkeypatch.setattr(boundary, "_python_sources", lambda: [source])
+    monkeypatch.setattr(boundary, "PROJECT_ROOT", tmp_path)
+    errors = verify_source_boundary()
+    assert len(errors) == 2
+    manifest = tmp_path / "PYZ-00.toc"
+    manifest.write_text(
+        repr(("PYZ-00.pyz", [("PIL.ImageMath", "math.py", "PYMODULE")])),
+        encoding="utf-8",
+    )
+    assert "PIL.ImageMath" in verify_pyz_manifest(manifest)[0]
+
+
+def test_frozen_desktop_rejects_native_image_math(monkeypatch, tmp_path):
+    from types import SimpleNamespace
+    from PyInstaller.archive import readers
+
+    archive = SimpleNamespace(toc={"PIL/_imaging.cp311-win_amd64.pyd": ()})
+    monkeypatch.setattr(readers, "CArchiveReader", lambda path: archive)
+    exe = tmp_path / "Treasury.exe"
+    assert not boundary.verify_frozen_image_modules(exe)
+    for member in (r"PIL\_imagingmath.cp311-win_amd64.pyd", "PIL/_imagingmath.so"):
+        archive.toc = {member: ()}
+        assert boundary.verify_frozen_image_modules(exe)
 
 
 def test_distribution_rejects_legacy_env_file(tmp_path):

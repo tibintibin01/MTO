@@ -127,8 +127,10 @@ def _tls_error_message() -> str:
     )
 
 
-_SESSION_TOKEN = None
 _TOKEN_REFRESH_LOCK = threading.Lock()
+_SESSION_LOCK = threading.RLock()
+_SESSION_GENERATION = 0
+_WORKSPACE_LOCKED = False
 
 
 def is_token_expired(token, leeway_seconds=0):
@@ -171,34 +173,80 @@ _REFRESH_TOKEN = None
 
 def set_token(token):
     """Sets the global bearer token for all subsequent API requests."""
-    global _SESSION_TOKEN
-    _SESSION_TOKEN = token
+    global _SESSION_TOKEN, _SESSION_GENERATION
+    with _SESSION_LOCK:
+        if _WORKSPACE_LOCKED:
+            raise RuntimeError("Workspace locked.")
+        _SESSION_GENERATION += 1
+        _SESSION_TOKEN = token
 
 
 def set_refresh_token(token):
     """Stores the refresh token for silent re-authentication."""
     global _REFRESH_TOKEN
-    _REFRESH_TOKEN = token
+    with _SESSION_LOCK:
+        if _WORKSPACE_LOCKED:
+            raise RuntimeError("Workspace locked.")
+        _REFRESH_TOKEN = token
 
 
 def get_token():
     """Returns the current session token."""
-    return _SESSION_TOKEN
+    with _SESSION_LOCK:
+        return _SESSION_TOKEN
 
 
 def get_refresh_token():
     """Returns the refresh token for logout/session management."""
-    return _REFRESH_TOKEN
+    with _SESSION_LOCK:
+        return _REFRESH_TOKEN
 
 
-def clear_tokens():
+def clear_tokens(*, generation=None):
     """Clears all local credentials after logout or server-side revocation."""
-    global _SESSION_TOKEN, _REFRESH_TOKEN
-    _SESSION_TOKEN = None
-    _REFRESH_TOKEN = None
+    global _SESSION_TOKEN, _REFRESH_TOKEN, _SESSION_GENERATION
+    with _SESSION_LOCK:
+        if generation is not None and generation != _SESSION_GENERATION:
+            return
+        _SESSION_GENERATION += 1
+        _SESSION_TOKEN = _REFRESH_TOKEN = None
 
 
-def _try_refresh(rejected_token=None) -> bool:
+def lock_workspace():
+    """Detach both credentials immediately. Never wait for network I/O here."""
+    global _WORKSPACE_LOCKED
+    with _SESSION_LOCK:
+        _WORKSPACE_LOCKED = True
+        previous = _REFRESH_TOKEN
+        clear_tokens()
+        return previous
+
+
+def finish_workspace_lock(*, access_token, refresh_token):
+    """Called by the UI only after same-account verification."""
+    global _WORKSPACE_LOCKED, _SESSION_TOKEN, _REFRESH_TOKEN
+    with _SESSION_LOCK:
+        if not _WORKSPACE_LOCKED or not all(
+            isinstance(token, str) and token.strip()
+            for token in (access_token, refresh_token)
+        ):
+            raise RuntimeError("Invalid lock transition.")
+        clear_tokens()
+        _SESSION_TOKEN, _REFRESH_TOKEN = access_token, refresh_token
+        _WORKSPACE_LOCKED = False
+
+
+def _request_token(generation):
+    # Login and best-effort revocation never borrow the current session.
+    if generation is None:
+        return None
+    with _SESSION_LOCK:
+        if _WORKSPACE_LOCKED or generation != _SESSION_GENERATION:
+            raise RuntimeError("Workspace locked or session changed.")
+        return _SESSION_TOKEN
+
+
+def _try_refresh(generation, rejected_token=None) -> bool:
     """
     Attempts to get a new access token using the stored refresh token.
     Returns True if successful, False if the refresh token is also expired/missing.
@@ -206,18 +254,25 @@ def _try_refresh(rejected_token=None) -> bool:
     """
     global _SESSION_TOKEN, _REFRESH_TOKEN
     with _TOKEN_REFRESH_LOCK:
-        if not _REFRESH_TOKEN:
-            return False
+        with _SESSION_LOCK:
+            if (
+                _WORKSPACE_LOCKED
+                or generation != _SESSION_GENERATION
+                or not _REFRESH_TOKEN
+            ):
+                return False
+            refresh_token = _REFRESH_TOKEN
+            access_token = _SESSION_TOKEN
 
         # A concurrent request may already have refreshed the token while this
         # request was waiting for the lock. Reuse it instead of refreshing twice.
-        if rejected_token is not None and _SESSION_TOKEN != rejected_token:
-            return bool(_SESSION_TOKEN)
+        if rejected_token is not None and access_token != rejected_token:
+            return bool(access_token)
         if (
             rejected_token is None
-            and _SESSION_TOKEN
+            and access_token
             and not is_token_expired(
-                _SESSION_TOKEN, leeway_seconds=TOKEN_REFRESH_LEEWAY_SECONDS
+                access_token, leeway_seconds=TOKEN_REFRESH_LEEWAY_SECONDS
             )
         ):
             return True
@@ -225,7 +280,7 @@ def _try_refresh(rejected_token=None) -> bool:
         try:
             resp = requests.post(
                 f"{BASE_URL}/api/auth/refresh",
-                json={"refresh_token": _REFRESH_TOKEN},
+                json={"refresh_token": refresh_token},
                 headers={"X-Requested-With": "XMLHttpRequest"},
                 timeout=10,
                 verify=get_tls_verification(),
@@ -233,15 +288,29 @@ def _try_refresh(rejected_token=None) -> bool:
             if resp.status_code == 200:
                 new_token = resp.json().get("access_token")
                 if new_token:
-                    _SESSION_TOKEN = new_token
-                    return True
+                    with _SESSION_LOCK:
+                        if generation != _SESSION_GENERATION or _WORKSPACE_LOCKED:
+                            return False
+                        _SESSION_TOKEN = new_token
+                        return True
             elif resp.status_code in (400, 401):
-                clear_tokens()
+                clear_tokens(generation=generation)
         except requests.exceptions.RequestException:
             # A temporary refresh failure should not erase a still-valid refresh
             # token. The original request will surface the connection/auth error.
             return False
         return False
+
+
+def _begin_request(method, endpoint):
+    if method == "POST" and endpoint in ("/api/auth/login", "/api/auth/logout"):
+        return None
+    generation = _SESSION_GENERATION
+    token = _request_token(generation)
+    if token and is_token_expired(token, leeway_seconds=TOKEN_REFRESH_LEEWAY_SECONDS):
+        if not _try_refresh(generation):
+            raise Exception("Your session has expired. Please log in again.")
+    return generation
 
 
 def _capture_file_positions(files):
@@ -293,18 +362,8 @@ def api_request(
     """
     url = f"{BASE_URL}{endpoint}"
 
+    generation = _begin_request(method, endpoint)
     headers = {}
-    if _SESSION_TOKEN:
-        # Verify expiration locally before sending
-        if is_token_expired(
-            _SESSION_TOKEN, leeway_seconds=TOKEN_REFRESH_LEEWAY_SECONDS
-        ):
-            # Try silent refresh first — if the refresh token is still valid,
-            # the user never sees an error and the request continues normally.
-            if not _try_refresh():
-                raise Exception("Your session has expired. Please log in again.")
-
-        headers["Authorization"] = f"Bearer {_SESSION_TOKEN}"
 
     # CSRF Protection: Include custom header for all state-changing requests
     headers["X-Requested-With"] = "XMLHttpRequest"
@@ -331,7 +390,7 @@ def api_request(
 
         file_positions = _capture_file_positions(files)
         for attempt in range(2):
-            request_token = _SESSION_TOKEN
+            request_token = _request_token(generation)
             if request_token:
                 headers["Authorization"] = f"Bearer {request_token}"
             else:
@@ -375,7 +434,7 @@ def api_request(
                 response.status_code == 401
                 and attempt == 0
                 and request_token
-                and _try_refresh(rejected_token=request_token)
+                and _try_refresh(generation, rejected_token=request_token)
             ):
                 if files is not None and not _rewind_file_uploads(file_positions):
                     raise Exception(
@@ -436,8 +495,8 @@ def api_request(
         # A 401 means the credentials expired or were revoked by an
         # administrator. The API is reachable, so never treat this as an
         # offline event or retain credentials that can no longer be used.
-        if status_code == 401:
-            clear_tokens()
+        if status_code == 401 and generation is not None:
+            clear_tokens(generation=generation)
 
         # If it's a 503 or 504, we might treat it as offline too
         if status_code in [502, 503, 504]:
@@ -483,22 +542,14 @@ def api_download_file(method, endpoint, params=None, timeout=120, *, json_body=N
     This path never queues an offline mutation or retries a timed-out POST.
     """
     url = f"{BASE_URL}{endpoint}"
-    headers = {}
-    if _SESSION_TOKEN:
-        if is_token_expired(
-            _SESSION_TOKEN, leeway_seconds=TOKEN_REFRESH_LEEWAY_SECONDS
-        ):
-            if not _try_refresh():
-                raise Exception("Your session has expired. Please log in again.")
-        headers["Authorization"] = f"Bearer {_SESSION_TOKEN}"
-
-    headers["X-Requested-With"] = "XMLHttpRequest"
+    generation = _begin_request(method, endpoint)
+    headers = {"X-Requested-With": "XMLHttpRequest"}
 
     try:
         verify_param = get_tls_verification()
 
         for attempt in range(2):
-            request_token = _SESSION_TOKEN
+            request_token = _request_token(generation)
             if request_token:
                 headers["Authorization"] = f"Bearer {request_token}"
             else:
@@ -520,13 +571,13 @@ def api_download_file(method, endpoint, params=None, timeout=120, *, json_body=N
                 response.status_code == 401
                 and attempt == 0
                 and request_token
-                and _try_refresh(rejected_token=request_token)
+                and _try_refresh(generation, rejected_token=request_token)
             ):
                 continue
             break
 
-        if response.status_code == 401:
-            clear_tokens()
+        if response.status_code == 401 and generation is not None:
+            clear_tokens(generation=generation)
         response.raise_for_status()
 
         return save_stream_response_to_temp_file(response, default_suffix=".pdf")

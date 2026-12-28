@@ -4,6 +4,7 @@ from api_clients.api_helper import (
     api_request,
     clear_tokens,
     get_refresh_token,
+    set_refresh_token,
     set_token,
 )
 import platform
@@ -73,6 +74,58 @@ def has_permission(user, permission):
 
 
 def verify_user_login(username, password):
+    user_info = _request_login(username, password)
+    identity = {key: user_info[key] for key in ("id", "username", "role")}
+    set_token(user_info["access_token"])
+    set_refresh_token(user_info.get("refresh_token"))
+    # Do not keep another copy of credentials attached to every open form.
+    return identity
+
+
+def revoke_detached_session(refresh_token):
+    """Best effort only. This session may already have been replaced."""
+    if not refresh_token:
+        return
+    try:
+        api_request(
+            "POST",
+            "/api/auth/logout",
+            data={"refresh_token": refresh_token},
+            queue_offline=False,
+            timeout=10,
+        )
+    except Exception:
+        # The local workspace is already sealed, including if offline.
+        pass
+
+
+def verify_workspace_owner(owner, password):
+    """Get fresh credentials, without installing or exposing another user's session."""
+    result = _request_login(owner["username"], password, timeout=20)
+    refresh = result.get("refresh_token")
+    access = result.get("access_token")
+    if (
+        type(result.get("id")) is not int
+        or result["id"] != owner["id"]
+        or not result.get("username")
+        or result["username"] != owner["username"]
+        or not result.get("role")
+        or result["role"] != owner["role"]
+        or not isinstance(refresh, str)
+        or not refresh.strip()
+        or not isinstance(access, str)
+        or not access.strip()
+    ):
+        revoke_detached_session(refresh)
+        raise WorkspaceAccountChanged()
+    return access, refresh
+
+
+class WorkspaceAccountChanged(Exception):
+    """The original identity and permissions are required to restore open work."""
+
+
+def _request_login(username, password, *, timeout=120):
     try:
         payload = {
             "username": username,
@@ -80,14 +133,13 @@ def verify_user_login(username, password):
             "device_name": platform.node() or "Windows workstation",
         }
         user_info = api_request(
-            "POST", "/api/auth/login", data=payload, queue_offline=False
+            "POST",
+            "/api/auth/login",
+            data=payload,
+            queue_offline=False,
+            timeout=timeout,
         )
-        if user_info and "access_token" in user_info:
-            set_token(user_info["access_token"])
-            # Store refresh token for silent re-authentication when access token expires
-            from api_clients.api_helper import set_refresh_token
-            if user_info.get("refresh_token"):
-                set_refresh_token(user_info["refresh_token"])
+        if isinstance(user_info, dict) and user_info.get("access_token"):
             return user_info
         else:
             raise Exception("Login response missing access token.")
@@ -104,8 +156,9 @@ def verify_user_login(username, password):
         # Try to parse the JSON body from the exception message
         try:
             import re, json
+
             # api_request wraps the response detail in "Error: <detail>"
-            match = re.search(r'\{.*\}', raw, re.DOTALL)
+            match = re.search(r"\{.*\}", raw, re.DOTALL)
             if match:
                 body = json.loads(match.group())
                 code = body.get("code")
@@ -118,7 +171,10 @@ def verify_user_login(username, password):
             raise AccountLockedError(detail)
         elif code == "AUTH_ACCOUNT_DISABLED" or "disabled" in detail.lower():
             raise AccountDisabledError(detail)
-        elif code in ("AUTH_INVALID_CREDENTIALS", "AUTH_TOKEN_INVALID") or "invalid" in detail.lower():
+        elif (
+            code in ("AUTH_INVALID_CREDENTIALS", "AUTH_TOKEN_INVALID")
+            or "invalid" in detail.lower()
+        ):
             raise InvalidCredentialsError(detail)
         else:
             raise Exception(detail)
@@ -127,32 +183,20 @@ def verify_user_login(username, password):
 class InvalidCredentialsError(Exception):
     """Raised when username or password is wrong."""
 
+
 class AccountLockedError(Exception):
     """Raised when the account is temporarily locked after failed attempts."""
+
 
 class AccountDisabledError(Exception):
     """Raised when an admin has disabled the account."""
 
 
-
 def logout():
     """Revokes the server session and always clears local credentials."""
     refresh_token = get_refresh_token()
-    try:
-        if refresh_token:
-            api_request(
-                "POST",
-                "/api/auth/logout",
-                data={"refresh_token": refresh_token},
-                queue_offline=False,
-                timeout=10,
-            )
-    except Exception:
-        # Logout must still remove local credentials when the server is down
-        # or when the session was already revoked by an administrator.
-        pass
-    finally:
-        clear_tokens()
+    clear_tokens()
+    revoke_detached_session(refresh_token)
 
 
 def get_all_users():

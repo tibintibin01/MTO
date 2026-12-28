@@ -88,6 +88,8 @@ class NotificationListener:
                 pass
 
     def _notify(self, callback_name, *args):
+        if self._stop_event.is_set():
+            return
         callback = self.callbacks.get(callback_name)
         if callback:
             try:

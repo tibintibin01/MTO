@@ -21,8 +21,21 @@
         "system_error": "System Error",
         "logout_confirm": "Confirm Logout",
         "logout_msg": "Are you sure you want to log out of the system?",
-        "session_expired_title": "Session Expired",
-        "session_expired_msg": "You have been logged out due to 15 minutes of inactivity for security compliance."
+        "session_lock": {
+            "warning": "MTO will lock in about two minutes.\nClick or type to keep working.",
+            "window": "MTO • Workspace locked",
+            "title": "Your workspace is locked",
+            "drafts": "Your forms are still open. Locking did not save or submit your work.",
+            "password": "Password for {username}",
+            "unlock": "Unlock workspace",
+            "required": "Enter your password to continue.",
+            "verifying": "Verifying with the server…",
+            "invalid": "Password not accepted. Your work is still locked.",
+            "locked": "This account is temporarily locked. Try again later.",
+            "changed": "Account access changed. Contact your administrator.",
+            "offline": "Could not verify your login. Check the connection and try again.",
+            "cancelled": "Workspace still locked. Enter your password to continue."
+        }
     },
     "dashboard": {
         "title": "Revenue Dashboard",
