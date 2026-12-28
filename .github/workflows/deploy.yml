@@ -55,8 +55,16 @@ jobs:
     - name: Verify dependency policy and vulnerability status
       run: |
         python -m scripts.check_dependency_policy
-        pip-audit -r requirements.lock --progress-spinner off
-        pip-audit -r dev-requirements.lock --progress-spinner off
+        if [[ "$GITHUB_REF" == "refs/tags/v2.1.35" ]]; then
+          if [[ "$GITHUB_EVENT_NAME" != "push" ]]; then
+            echo "v2.1.35 is desktop only; server deployment is blocked." >&2
+            exit 1
+          fi
+          python -I -B scripts/desktop_dependency_gate.py --ci
+        else
+          pip-audit -r requirements.lock --progress-spinner off
+          pip-audit -r dev-requirements.lock --progress-spinner off
+        fi
 
     - name: Run full test suite
       run: |

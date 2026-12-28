@@ -148,7 +148,11 @@ if ($LASTEXITCODE -ne 0) {
     throw "Desktop trust-boundary verification failed."
 }
 
-& $Python -m PyInstaller --clean --noconfirm $Spec
+if ($releaseVersion -eq '2.1.35') {
+    & $Python -I -B (Join-Path $Root "scripts\desktop_dependency_gate.py") --package
+} else {
+    & $Python -m PyInstaller --clean --noconfirm $Spec
+}
 if ($LASTEXITCODE -ne 0) {
     throw "PyInstaller failed with exit code $LASTEXITCODE."
 }

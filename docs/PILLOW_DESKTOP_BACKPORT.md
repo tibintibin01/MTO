@@ -39,3 +39,21 @@ evidence. Release authorization still requires the normal project checks,
 verified tagged source, and review of the actual frozen client. Replace
 this temporary process with the official fixed release and updated locks
 when available.
+
+## Desktop-only release check
+
+On PR 45, its master build and the v2.1.35 tag push, the desktop check
+runs pip-audit in strict mode on both hash-locked graphs. It retains the
+original finding and validates the complete applicable package list and
+the reviewed lock contents. Only CVE-2026-137940 with its exact advisory
+alias on Pillow 13.0.0 and no listed fix can proceed to the native build.
+Any other result, including a published fix, requires review. The
+Windows package step additionally requires a clean immutable release,
+checks the source paths selected by PyInstaller, and inspects the frozen
+archives. Keep the raw reports and backport proof in
+`build/desktop-audit` with the private build evidence. Start with a clean
+worktree; the gate will not reuse an existing evidence directory.
+
+This approval does not cover the stock Python environment, a municipal
+server, another release or a deployment workflow dispatch. The tag push
+validates source only. A v2.1.35 deployment dispatch fails before build.
