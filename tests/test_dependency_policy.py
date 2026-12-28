@@ -308,9 +308,11 @@ def test_minimatch_adapter_is_reviewed_source_not_a_pin_bypass(tmp_path, case):
         ("minimatch", "11.0.8", "11.0.13"),
         ("minimatch-modern", "11.0.8", "11.0.13"),
         ("cross-spawn", "7.1.0", "7.1.1"),
+        ("es-toolkit", "1.52.0", "1.53.1"),
+        ("postcss-selector-parser", "7.1.6", "7.1.8"),
     ],
 )
-def test_every_nested_glob_engine_is_exactly_the_reviewed_patch(name, old, new):
+def test_nested_frontend_dependency_requires_reviewed_patch(name, old, new):
     key = "node_modules/synthetic/node_modules/" + name
     assert check_frontend_transitive_security(
         {key: {"version": old}}, Path("package-lock.json")

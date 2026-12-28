@@ -110,6 +110,9 @@ a = Analysis(
     hooksconfig={},
     runtime_hooks=[],
     excludes=[
+        # The desktop uses Pillow for presentation, not ImageMath.
+        'PIL.ImageMath',
+        'PIL._imagingmath',
         'alembic',
         'backend',
         'boto3',

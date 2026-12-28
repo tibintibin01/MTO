@@ -464,6 +464,8 @@ def check_frontend_transitive_security(
             "minimatch": "11.0.13",
             "minimatch-modern": "11.0.13",
             "cross-spawn": "7.1.1",
+            "es-toolkit": "1.53.1",
+            "postcss-selector-parser": "7.1.8",
         }.items():
             if package_path.endswith("node_modules/" + name):
                 if (
