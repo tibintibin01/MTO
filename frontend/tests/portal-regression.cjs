@@ -109,6 +109,7 @@ async function freePort(){const server=net.createServer();await new Promise(reso
     }
    }
    const input=p.getByRole('textbox',{name:'Tax Declaration Number or PIN'}),button=p.getByRole('button',{name:'Search property',exact:true});
+   check(await input.getAttribute('placeholder')==='06-XXXX-XXXXX','No real TDN in placeholder');
    const box=await button.boundingBox();
    await p.screenshot({path:path.join(output,'initial-'+width+'.png')});
    console.log(JSON.stringify({width,searchButton:box}));
@@ -121,6 +122,74 @@ async function freePort(){const server=net.createServer();await new Promise(reso
    await input.fill('06000100001');await button.click();await p.getByRole('heading',{name:'2 separate accounts use this identifier'}).waitFor();check(await p.getByRole('region',{name:'Matching property accounts'}).getByRole('button').count()===2,'Duplicate chooser retains separate accounts');
    await p.screenshot({path:path.join(output,'home-'+width+'.png'),fullPage:true});measurements.push({width,searchButton:box});
    await c.close();
+  }
+  // Resident interface regression checks. Only the local synthetic snapshot is used.
+  {
+   // Use normal PWA registration. A mocked registration returning undefined
+   // would make the Serwist client fail before it can check for an update.
+   const ui=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'allow'});
+   const panel=await ui.newPage();
+   const network=await ui.newCDPSession(panel);
+   await network.send('Network.setBypassServiceWorker',{bypass:true});
+   panel.setDefaultTimeout(10000);
+   const errors=[];panel.on('pageerror',err=>errors.push(err.stack));
+   let releaseDate;
+   const ready=new Promise(resolve=>{releaseDate=resolve;});
+   await panel.route('**/api/health',async route=>{await ready;await route.continue();});
+   await panel.goto(base,{waitUntil:'domcontentloaded'});
+   const input=panel.locator('#property-query');
+   await panel.waitForFunction(()=>!document.querySelector('#property-query')?.disabled&&document.fonts.status==='loaded');
+   const before=await input.boundingBox();
+   releaseDate();
+   await panel.locator('.portal-publication-status time').waitFor();
+   check(Math.abs(before.y-(await input.boundingBox()).y)<1,'No form shift on date response');
+   const link=panel.getByRole('link',{name:'Look up a record'});
+   for(let pass=0;pass<2;pass++){
+    await link.focus();await link.press('Enter');
+    check(await input.evaluate(e=>e===document.activeElement),'Lookup shortcut refocuses even on repeat');
+    check((await panel.locator('label[for="property-query"]').boundingBox()).y>=0,'Field label stays visible');
+    await panel.keyboard.press('Tab');
+    check(await panel.evaluate(()=>document.activeElement.textContent==='Search property'),'Tab reaches Search property');
+   }
+   await input.fill('12');await input.press('Enter');
+   await panel.locator('#property-query-error').getByText(/digit in each X/).waitFor();
+   await panel.locator('[aria-controls="owner-finder"]').click();
+   check(await panel.locator('#property-query-error').count()===0,'Switching searches clears errors');
+   check(await panel.locator('#barangay-suggestions option').count()===25,'Barangay hints complete');
+   await panel.locator('#owner-name').fill('Syntheticmissing');
+   await panel.getByRole('button',{name:'Find properties'}).click();
+   await panel.getByText(/No matching properties/).waitFor();
+   await panel.locator('#owner-barangay').fill('Bayabas');
+   check(await panel.getByText(/No matching properties/).count()===0,'Owner status clears after filter edits');
+   await panel.locator('[aria-controls="owner-finder"]').click();
+   await panel.locator('.portal-language').click();
+   await panel.locator('html[lang="fil"]').waitFor();
+   check(await input.inputValue()==='12','Switching language retains the current search');
+   for (const page of ['/','/help','/pay-guide','/privacy']){
+    await panel.goto(base+page,{waitUntil:'networkidle'});
+    await panel.locator('html[lang="fil"]').waitFor();
+    check(await panel.locator('main h1').count()===1,'One primary heading on '+page);
+    check(!/06-\d{4}-\d{5}/.test(await panel.locator('body').innerText()),'No example account on '+page);
+    for(const width of [320,390,768,1280]){
+     await panel.setViewportSize({width,height:844});
+     check(await panel.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Filipino reflow '+page+' '+width);
+    }
+    if(page==='/help'){
+     const question=panel.locator('main details summary').first();
+     await question.press('Enter');
+     check(await panel.locator('main details[open]').count()===1,'Native FAQ keyboard expansion');
+     await panel.screenshot({path:path.join(output,'help-fil.png')});
+    }
+    if(page==='/pay-guide'||page==='/help'){
+     await panel.selectOption('#visit-purpose','3');
+     check((await panel.locator('.visit-planner').innerText()).includes('Assessor'),'Correction routed to Assessor');
+     await panel.emulateMedia({media:'print'});
+     check(await panel.locator('.visit-planner h3').isVisible()&&!await panel.locator('footer').isVisible()&&!await panel.locator('main h1').isVisible(),'Print only checklist');
+     await panel.emulateMedia({media:'screen'});
+    }
+   }
+   check(errors.length===0,'No page errors: '+JSON.stringify(errors));
+   await ui.close();
   }
   const c=await browser.newContext({viewport:{width:390,height:844},serviceWorkers:'block'}),p=await c.newPage();
   await p.route('**/api/public/property/PIN-a/history?*',route=>route.fulfill({status:503,contentType:'application/json',body:'{"detail":"Synthetic history outage"}'}));

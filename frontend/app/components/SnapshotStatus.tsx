@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {useLanguage} from "./Language";
 import { formatPublicationShort } from "../../lib/portalFreshness";
 
 export function SnapshotStatus() {
-  const [publishedAt, setPublishedAt] = useState<string | null>(null);
+  const {t} = useLanguage();
+  const [publishedAt, setPublishedAt] = useState<string | null | undefined>(undefined);
 
   useEffect(() => {
     let current: AbortController | undefined;
@@ -19,7 +21,8 @@ export function SnapshotStatus() {
         // Health keeps returning 503 for older publications so the publisher
         // can detect a missed update. A valid publication date still applies.
         const payload = await response.json();
-        if (current !== request || request.signal.aborted) return;
+        if (current !== request) return;
+        if (request.signal.aborted) { setPublishedAt(null); return; }
         setPublishedAt(
           (payload?.status === "ready" || payload?.status === "stale") &&
           typeof payload.published_at === "string" && Number.isFinite(Date.parse(payload.published_at))
@@ -44,10 +47,13 @@ export function SnapshotStatus() {
     };
   }, []);
 
-  if (!publishedAt) return null;
   return <aside aria-label="Published record date" className="portal-publication-status border-b border-slate-200 bg-slate-50 px-4 py-3 text-sm text-slate-700">
     <div className="mx-auto max-w-6xl" role="status" aria-live="polite">
-      <p className="text-xs leading-5">Records as of <strong><time dateTime={publishedAt}>{formatPublicationShort(publishedAt)}</time></strong></p>
+      <p className="text-xs leading-5">
+        {publishedAt ? <>{t("Records as of","Tala noong")} <strong><time dateTime={publishedAt}>{formatPublicationShort(publishedAt)}</time></strong></>
+          : publishedAt === undefined ? t("Checking publication date…","Tinitingnan ang petsa ng tala…")
+          : t("Publication date unavailable","Walang petsa ng paglalathala")}
+      </p>
     </div>
   </aside>;
 }

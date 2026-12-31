@@ -4,6 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useParams, useSearchParams } from "next/navigation";
 import {ArrowLeft,AlertCircle,RefreshCw} from "lucide-react";
 import Link from "next/link";
+import {useLanguage} from "../../components/Language";
 import { useToast } from "../../components/ToastProvider";
 import {unavailableMessage} from "../../../lib/portalFreshness";
 import {checkedHistory} from "../../../lib/publicHistory";
@@ -43,6 +44,7 @@ function PropertyDetail() {
   const accountKey = (searchParams.get("account") || "").trim().toLowerCase();
   const accountQuery = accountKey ? `?account=${encodeURIComponent(accountKey)}` : "";
   const { toast } = useToast();
+  const {t}=useLanguage();
 
   const [data,     setData]     = useState<any>(null);
   const [history,  setHistory]  = useState<any[]>([]);
@@ -94,7 +96,7 @@ function PropertyDetail() {
     try {
       await navigator.clipboard.writeText(data.td_number);
       setCopied(true); setTimeout(() => setCopied(false), 2000);
-    } catch { toast("TDN could not be copied. Select the number and copy it manually.", "error"); }
+    } catch { toast(t("TDN could not be copied. Select the number and copy it manually.","Hindi nakopya ang TDN. Piliin at kopyahin ang numero."), "error"); }
   };
 
   if (loading) return <Skeleton />;
@@ -103,17 +105,17 @@ function PropertyDetail() {
     <div className="property-page property-load-error min-h-screen flex items-center justify-center">
       <div className="text-center px-4">
         <AlertCircle className="w-12 h-12 text-red-400 mx-auto mb-4" />
-        <h2 className="text-xl font-bold text-slate-800 mb-2">Could not load property</h2>
-        <p role="alert" className="text-slate-700 mb-6">{error}</p>
+        <h2 className="text-xl font-bold text-slate-800 mb-2">{t("Could not load property","Hindi makuha ang tala")}</h2>
+        <p role="alert" className="text-slate-700 mb-6">{t(error,error.startsWith("Property not found")?"Walang nakitang ari-arian. Suriin ang TDN o PIN.":"Hindi makuha ang tala. Suriin ang koneksyon at subukang muli.")}</p>
         <div className="flex justify-center gap-3">
           <button onClick={retry} disabled={retrying}
             className="flex items-center gap-2 px-5 py-2.5 text-white rounded-lg font-semibold text-sm disabled:opacity-50"
             style={{background:C.teal}}>
             <RefreshCw className={`w-4 h-4 ${retrying?"animate-spin":""}`} />
-            {retrying ? "Retrying…" : "Try again"}
+            {retrying ? t("Retrying…","Sinusubukan…") : t("Try again","Subukang muli")}
           </button>
           <Link href="/" className="flex items-center gap-2 px-5 py-2.5 bg-white text-slate-700 rounded-lg font-semibold text-sm border border-slate-200">
-            <ArrowLeft className="w-4 h-4" /> New search
+            <ArrowLeft className="w-4 h-4" /> {t("New search","Maghanap muli")}
           </Link>
         </div>
       </div>
@@ -138,7 +140,7 @@ function PropertyDetail() {
   return <PropertyWorkspace data={data} id={id} accountQuery={accountQuery} balance={balance}
     totalCredit={totalCredit} breakdown={breakdown} sorted={sorted} totalPaid={totalPaid}
     historyCount={history.length} isDelinquent={isDelinquent} isPending={isPending} isCompliant={isCompliant}
-    historyState={historyState} historyError={historyError} retrying={retrying} copied={copied}
+    historyState={historyState} historyError={t(historyError,historyError.startsWith("Published records changed")?"Nagbago ang tala. I-refresh ang account upang makuha ang kaugnay na mga bayad.":"Hindi makuha ang mga bayad. Suriin ang koneksyon at subukang muli.")} retrying={retrying} copied={copied}
     billingOpen={billingOpen} onCopy={copy} onRetry={retry}
     onBillingToggle={()=>setBillingOpen(open=>!open)} peso={peso}/>;
 }

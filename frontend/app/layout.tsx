@@ -4,6 +4,7 @@ import "./globals.css";
 import { ErrorBoundary } from "./components/ErrorBoundary";
 import { ToastProvider } from "./components/ToastProvider";
 import { OfflineBanner } from "./components/OfflineBanner";
+import { LanguageProvider } from "./components/Language";
 import { PublicShell } from "./components/PublicShell";
 
 const inter = Inter({ subsets: ["latin"] });
@@ -43,17 +44,18 @@ export default function RootLayout({
   return (
     <html lang="en" className="h-full">
       <body className={`${inter.className} h-full antialiased bg-[#f0f4f8]`}>
-        <a href="#main-content" className="skip-link">Skip to main content</a>
-        <ToastProvider>
-          <OfflineBanner />
-          <ErrorBoundary>
-            {/* PublicShell renders header+footer only on non-admin routes.
-                Admin routes (/admin/*) have their own full-screen layout. */}
-            <PublicShell>
-              {children}
-            </PublicShell>
-          </ErrorBoundary>
-        </ToastProvider>
+        <LanguageProvider>
+          <ToastProvider>
+            <OfflineBanner />
+            <ErrorBoundary>
+              {/* PublicShell renders header+footer only on non-admin routes.
+                  Admin routes (/admin/*) have their own full-screen layout. */}
+              <PublicShell>
+                {children}
+              </PublicShell>
+            </ErrorBoundary>
+          </ToastProvider>
+        </LanguageProvider>
       </body>
     </html>
   );

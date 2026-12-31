@@ -4,6 +4,8 @@ import { usePathname } from "next/navigation";
 import Image from "next/image";
 import { ArrowRight, Clock3, Landmark, MapPin } from "lucide-react";
 import {SnapshotStatus} from "./SnapshotStatus";
+import {useLanguage} from "./Language";
+import {Languages} from "lucide-react";
 import {MotionConfig} from "framer-motion";
 
 /**
@@ -12,6 +14,7 @@ import {MotionConfig} from "framer-motion";
  */
 export function PublicShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
+  const {fil, t, toggle} = useLanguage();
   const isAdmin = pathname.startsWith("/admin");
 
   if (isAdmin) {
@@ -24,7 +27,10 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
 
       {/* ── Top bar ── */}
       <div className="portal-official-bar bg-[#0f2a5e] text-white text-xs py-1.5 text-center tracking-widest font-medium">
-        OFFICIAL WEBSITE — MUNICIPAL TREASURY OFFICE OF DIPACULAO, AURORA
+        <span>{t("OFFICIAL WEBSITE — MUNICIPAL TREASURY OFFICE OF DIPACULAO, AURORA","OPISYAL NA WEBSITE NG INGAT-YAMAN NG DIPACULAO, AURORA")}</span>
+        <button type="button" className="portal-language" onClick={toggle} lang={fil ? "en" : "fil"}>
+          <Languages size={15} aria-hidden="true"/>{t("Filipino","English")}
+        </button>
       </div>
 
       {/* ── Main header ── */}
@@ -44,7 +50,7 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
             </div>
             <div>
               <p className="text-xs font-semibold tracking-widest text-blue-200 uppercase">
-                Republic of the Philippines
+                {t("Republic of the Philippines","Republika ng Pilipinas")}
               </p>
               <p className="text-lg sm:text-2xl font-extrabold tracking-tight leading-tight">
                 Bayan ng Dipaculao
@@ -67,14 +73,14 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <circle cx="11" cy="11" r="8"/><path d="m21 21-4.35-4.35"/>
                 </svg>
-                Search
+                {t("Search","Hanapin")}
               </a>
-              <a href="/pay-guide" aria-current={pathname==="/pay-guide"?"page":undefined} className="flex min-h-11 items-center text-white hover:bg-white/10 rounded-lg px-2 sm:px-3 py-2">How to pay</a>
+              <a href="/pay-guide" aria-current={pathname==="/pay-guide"?"page":undefined} className="flex min-h-11 items-center text-white hover:bg-white/10 rounded-lg px-2 sm:px-3 py-2">{t("How to pay","Pagbabayad")}</a>
               <a href="/help" aria-current={pathname==="/help"?"page":undefined} className="flex min-h-11 items-center gap-2 text-white hover:bg-white/10 rounded-lg transition-colors px-2 sm:px-3 py-2">
                 <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                   <circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>
                 </svg>
-                Help
+                {t("Help","Tulong")}
               </a>
             </div>
           </nav>
@@ -93,20 +99,21 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
         <div className="relative border-b border-white/10">
           <div className="mx-auto flex max-w-6xl flex-col gap-5 px-4 py-8 sm:flex-row sm:items-center sm:justify-between">
             <div>
-              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-yellow-300">Municipal assistance</p>
-              <h2 className="mt-1 text-xl font-black">Need help with a payment or property record?</h2>
-              <p className="mt-1 text-sm text-blue-200">Visit the Municipal Treasury Office during official business hours.</p>
+              <p className="text-[10px] font-black uppercase tracking-[0.22em] text-yellow-300">{t("Municipal assistance","Tulong ng munisipyo")}</p>
+              <h2 className="mt-1 text-xl font-black">{t("Need help with a payment or property record?","May tanong sa pagbabayad o tala ng ari-arian?")}</h2>
+              <p className="mt-1 text-sm text-blue-200">{t("Visit the Municipal Treasury Office during official business hours.","Pumunta sa Municipal Treasury Office sa oras ng opisina.")}</p>
             </div>
             <div className="flex flex-col gap-3 sm:flex-row">
               <div className="flex items-center gap-3 rounded-2xl border border-white/15 bg-white/10 px-4 py-3 shadow-[inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur">
                 <Clock3 className="h-5 w-5 text-yellow-300" />
                 <div>
-                  <p className="text-[10px] font-bold uppercase tracking-wider text-blue-300">Office hours</p>
-                  <p className="text-sm font-bold">Mon-Fri, 8:00 AM-5:00 PM</p>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-blue-300">{t("Office hours","Oras ng opisina")}</p>
+                  <p className="text-sm font-bold">{t("Mon–Fri, 8:00 AM–5:00 PM","Lun–Biy, 8:00 AM–5:00 PM")}</p>
+                  <p className="text-xs text-blue-100">{t("Except public holidays","Maliban sa mga pista opisyal")}</p>
                 </div>
               </div>
               <a href="/help" className="group flex items-center justify-between gap-5 rounded-2xl bg-yellow-400 px-5 py-3 text-sm font-black text-slate-950 shadow-[0_12px_28px_rgba(250,204,21,0.22)] transition-all hover:-translate-y-0.5 hover:bg-yellow-300">
-                Help &amp; Support
+                {t("Help & Support","Tulong at gabay")}
                 <ArrowRight className="h-4 w-4 transition-transform group-hover:translate-x-1" />
               </a>
             </div>
@@ -137,28 +144,27 @@ export function PublicShell({ children }: { children: React.ReactNode }) {
           </div>
 
           <div>
-            <p className="text-xs font-bold tracking-widest text-blue-300 uppercase mb-3">Quick Links</p>
+            <p className="text-xs font-bold tracking-widest text-blue-300 uppercase mb-3">{t("Quick Links","Mga link")}</p>
             <ul className="space-y-3 text-sm text-blue-100">
-              <li><a href="/" className="group flex items-center gap-2 hover:text-yellow-300 transition-colors"><Landmark className="h-4 w-4" /> Property Search</a></li>
-              <li><a href="/help" className="group flex items-center gap-2 hover:text-yellow-300 transition-colors"><ArrowRight className="h-4 w-4" /> Help &amp; Support</a></li>
-              <li><a href="/pay-guide" className="group flex items-center gap-2 hover:text-yellow-300 transition-colors"><ArrowRight className="h-4 w-4" /> How to Pay</a></li>
+              <li><a href="/" className="group flex items-center gap-2 hover:text-yellow-300 transition-colors"><Landmark className="h-4 w-4" /> {t("Property Search","Hanapin ang ari-arian")}</a></li>
+              <li><a href="/help" className="group flex items-center gap-2 hover:text-yellow-300 transition-colors"><ArrowRight className="h-4 w-4" /> {t("Help & Support","Tulong at gabay")}</a></li>
+              <li><a href="/pay-guide" className="group flex items-center gap-2 hover:text-yellow-300 transition-colors"><ArrowRight className="h-4 w-4" /> {t("How to Pay","Paano magbayad")}</a></li>
             </ul>
           </div>
 
           <div>
-            <p className="text-xs font-bold tracking-widest text-blue-300 uppercase mb-3">Legal</p>
+            <p className="text-xs font-bold tracking-widest text-blue-300 uppercase mb-3">{t("Legal","Mga patakaran")}</p>
             <p className="text-xs text-blue-300 leading-relaxed">
-              Data collected is governed by the{" "}
-              <strong className="text-white">Data Privacy Act of 2012 (RA 10173)</strong> and the{" "}
-              <strong className="text-white">Local Government Code (RA 7160)</strong>.
+              {t("Read how the portal uses your information and how to request a correction.","Alamin kung paano ginagamit ang iyong impormasyon at kung paano magpapatama ng tala.")}
             </p>
-            <p className="text-xs text-blue-400 mt-3">Data available from 2023 onwards.</p>
+            <a href="/privacy" className="mt-2 inline-flex min-h-10 items-center text-sm font-semibold text-white underline underline-offset-4 hover:text-yellow-300">{t("Privacy notice","Paunawa sa pagkapribado")}</a>
+            <p className="text-xs text-blue-200 mt-2">{t("Data available from 2023 onwards.","Mga tala mula 2023.")}</p>
           </div>
         </div>
 
         <div className="relative border-t border-white/10 py-4 text-center">
-          <p className="text-xs text-blue-400">
-            &copy; {new Date().getFullYear()} Municipal Treasury Office of Dipaculao, Aurora. All Rights Reserved.
+          <p className="text-xs text-blue-200">
+            &copy; {new Date().getFullYear()} Municipal Treasury Office of Dipaculao, Aurora. {t("All Rights Reserved.","Lahat ng karapatan ay nakalaan.")}
           </p>
         </div>
       </footer>

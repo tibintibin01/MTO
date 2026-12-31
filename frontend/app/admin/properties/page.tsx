@@ -498,7 +498,7 @@ export default function AdminProperties() {
                 <p className="text-[11px] font-black text-[#4ca2ff] uppercase tracking-widest mb-3">Identification</p>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
                   <Field label="TD Number" required>
-                    <input className={inputCls} placeholder="e.g. 06-0012-01379"
+                    <input className={inputCls} placeholder="06-XXXX-XXXXX"
                       value={form.td_number} onChange={(e) => setField("td_number", e.target.value)} required />
                   </Field>
                   <Field label="PIN">

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {useLanguage} from "./Language";
 import { WifiOff, Wifi } from "lucide-react";
 
 /**
@@ -12,6 +13,7 @@ import { WifiOff, Wifi } from "lucide-react";
  * a cached page must not be presented as an authoritative current balance.
  */
 export function OfflineBanner() {
+  const {t}=useLanguage();
   const [isOnline, setIsOnline] = useState(true);
   const [showReconnected, setShowReconnected] = useState(false);
 
@@ -46,10 +48,10 @@ export function OfflineBanner() {
       <div
         role="status"
         aria-live="polite"
-        className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-2 bg-green-600 text-white text-sm font-semibold py-2 px-4 shadow-md"
+        className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-2 bg-green-800 text-white text-sm font-semibold py-2 px-4 shadow-md"
       >
         <Wifi className="w-4 h-4" />
-        You are back online.
+        {t("You are back online.","May koneksyon na muli.")}
       </div>
     );
   }
@@ -58,10 +60,10 @@ export function OfflineBanner() {
     <div
       role="alert"
       aria-live="assertive"
-      className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-2 bg-amber-500 text-white text-sm font-semibold py-2 px-4 shadow-md"
+      className="fixed top-0 inset-x-0 z-50 flex items-center justify-center gap-2 bg-amber-300 text-slate-950 text-sm font-semibold py-2 px-4 shadow-md"
     >
       <WifiOff className="w-4 h-4" />
-      You are offline. Informational pages may be available; financial records require a connection.
+      {t("You are offline. Connect to the internet to view property and payment records.","Walang koneksyon. Kumonekta sa internet para makita ang tala ng ari-arian at bayad.")}
     </div>
   );
 }

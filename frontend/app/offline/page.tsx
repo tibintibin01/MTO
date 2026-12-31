@@ -1,8 +1,10 @@
 "use client";
 
+import {useLanguage} from "../components/Language";
 import { WifiOff, RefreshCw } from "lucide-react";
 
 export default function OfflinePage() {
+  const {t}=useLanguage();
   return (
     <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
       <div className="max-w-md w-full text-center">
@@ -14,17 +16,15 @@ export default function OfflinePage() {
 
         {/* Heading */}
         <h1 className="text-2xl font-extrabold text-slate-900 mb-3">
-          You&apos;re Offline
+          {t("You’re offline","Walang koneksyon")}
         </h1>
 
         {/* Message */}
         <p className="text-slate-500 mb-2">
-          The Municipal Treasury Portal requires an internet connection to
-          display up-to-date property and payment information.
+          {t("Connect to the internet to view property and payment information.","Kumonekta sa internet upang makita ang tala ng ari-arian at mga bayad.")}
         </p>
-        <p className="text-slate-400 text-sm mb-8">
-          Tax records are not cached offline to ensure you always see accurate,
-          current data.
+        <p className="text-slate-700 text-sm mb-8">
+          {t("Property records are unavailable offline.","Hindi makikita ang tala kapag walang koneksyon.")}
         </p>
 
         {/* Retry button */}
@@ -33,13 +33,12 @@ export default function OfflinePage() {
           className="inline-flex items-center gap-2 bg-[#1f4e78] hover:bg-[#2c6ea1] text-white font-bold px-6 py-3 rounded-xl transition-colors"
         >
           <RefreshCw className="w-4 h-4" />
-          Try Again
+          {t("Try again","Subukang muli")}
         </button>
 
         {/* Footer note */}
-        <p className="text-xs text-slate-400 mt-8">
-          If you need to check your property status, please visit the Municipal
-          Treasury Office directly or try again when your connection is restored.
+        <p className="text-xs text-slate-700 mt-8">
+          {t("You can also ask for assistance at the Municipal Treasury Office.","Maaari ring humingi ng tulong sa Municipal Treasury Office.")}
         </p>
       </div>
     </div>

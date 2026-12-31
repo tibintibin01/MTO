@@ -1,16 +1,21 @@
 import {FileText,Layers3,MapPin} from "lucide-react";
 
+// Keep the large illustration server-rendered. Only the two text variants are sent.
+function Caption({en,fil}:{en:string;fil:string}) {
+  return <><span className="art-en">{en}</span><span className="art-fil">{fil}</span></>;
+}
+
 /** Decorative, original SVG/CSS artwork. No canvas, animation loop or requests. */
 export function LandingIllustration(){
   return <div className="landing-art" aria-hidden="true">
     <div className="landing-art-orbit landing-art-orbit-one"/>
     <div className="landing-art-orbit landing-art-orbit-two"/>
     <div className="landing-art-document">
-      <div className="landing-art-document-top"><span className="landing-art-document-icon"><FileText size={19}/></span><span>PROPERTY OVERVIEW</span><span className="landing-art-document-dot"/></div>
-      <div className="landing-art-document-title">A clearer view.</div>
-      <div className="landing-art-document-row"><span>Assessment</span><span className="landing-art-line"/></div>
-      <div className="landing-art-document-row"><span>Payment history</span><span className="landing-art-line short"/></div>
-      <div className="landing-art-document-row"><span>Published balance</span><span className="landing-art-line"/></div>
+      <div className="landing-art-document-top"><span className="landing-art-document-icon"><FileText size={19}/></span><span><Caption en="PROPERTY OVERVIEW" fil="TALA NG ARI-ARIAN"/></span><span className="landing-art-document-dot"/></div>
+      <div className="landing-art-document-title"><Caption en="A clearer view." fil="Mas malinaw."/></div>
+      <div className="landing-art-document-row"><span><Caption en="Assessment" fil="Tinasang halaga"/></span><span className="landing-art-line"/></div>
+      <div className="landing-art-document-row"><span><Caption en="Payment history" fil="Mga bayad"/></span><span className="landing-art-line short"/></div>
+      <div className="landing-art-document-row"><span><Caption en="Published balance" fil="Balanse"/></span><span className="landing-art-line"/></div>
     </div>
     <svg className="landing-art-scene" viewBox="0 0 520 390" fill="none">
       <defs>
@@ -58,7 +63,7 @@ export function LandingIllustration(){
       <circle cx="71" cy="298" r="3" fill="#89c5c5"/><circle cx="448" cy="187" r="3" fill="#d7b678"/>
     </svg>
     <div className="landing-art-pin"><MapPin size={20}/><span>Dipaculao, Aurora</span></div>
-    <div className="landing-art-layer"><Layers3 size={19}/><span>Your record.<br/><strong>One clear view.</strong></span></div>
-    <span className="landing-art-caption">CONNECTED TO YOUR COMMUNITY</span>
+    <div className="landing-art-layer"><Layers3 size={19}/><span><Caption en="Your record." fil="Inyong tala."/><br/><strong><Caption en="One clear view." fil="Isang tingin."/></strong></span></div>
+    <span className="landing-art-caption"><Caption en="CONNECTED TO YOUR COMMUNITY" fil="KAUGNAY NG INYONG PAMAYANAN"/></span>
   </div>;
 }

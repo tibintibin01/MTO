@@ -37,6 +37,11 @@ async function port(){const server=net.createServer();await new Promise(resolve=
       if(LABEL!=='baseline')check(await main.locator('.property-stat').filter({hasText:'Last Payment'}).locator('.property-stat-value').innerText()==='2026-10-01','Payment date is distinct from covered tax year');
       const soa=page.getByRole('link',{name:'Download SOA',exact:true});check((await soa.getAttribute('href'))==='/api/public/property/DEMO-A/soa','SOA source identifier retained');
       const billing=page.getByRole('button').filter({hasText:'Billing Breakdown'});await billing.click();check(await billing.getAttribute('aria-expanded')==='true','Billing toggle state');
+      if(LABEL!=='baseline' && width===768) {
+        check(await main.locator('.property-billing-mobile').isVisible(),'Tablet uses year cards');
+        check((await main.locator('.property-billing-mobile').innerText()).includes('Balance ₱984.14'),'Balance immediately visible on tablet');
+        check(!await main.locator('.property-billing-desktop').isVisible(),'No wide table on tablet');
+      }
       check((await main.innerText()).includes('₱421.78'),'Stored penalty visible unchanged');
       check((await main.innerText()).includes('DEMO-001'),'Official receipt number visible unchanged');
       if(LABEL!=='baseline'){
@@ -46,6 +51,13 @@ async function port(){const server=net.createServer();await new Promise(resolve=
       }
       await page.locator('footer').scrollIntoViewIfNeeded();await page.waitForFunction(()=>{const image=document.querySelector('footer img');return image?.complete&&image.naturalWidth>0;});
       await page.locator('header').scrollIntoViewIfNeeded();await page.screenshot({path:path.join(OUTPUT,LABEL+'-'+width+'.png'),fullPage:true,animations:'disabled'});
+      if(LABEL!=='baseline'){
+        await page.locator('.portal-language').click();
+        await main.getByText('Kasaysayan ng bayad',{exact:true}).waitFor();
+        check(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth),'Filipino property reflow '+width);
+        check((await main.innerText()).includes('₱2,530.65'),'Language switch preserves the balance');
+        if(width===390)await page.screenshot({path:path.join(OUTPUT,'filipino-mobile.png'),fullPage:true});
+      }
       await ctx.close();
     }
     if(LABEL!=='baseline'){
