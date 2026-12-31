@@ -964,9 +964,9 @@
     }
   ],
   "css_baseline": {
-    "source_commit": "45cb9221b37994ef808a778ce21850048f2527db",
+    "source_commit": "43d98967afa67a306314075ae3b0731a5ac06c48",
     "normalization": "crlf-to-lf",
-    "original_windows_sha256": "4ecbedb94fe176a0cb42363aaf8782e854af4ca9fe08126884e37ec8d267704f",
-    "sha256": "302dc607ace98128f6c3f5041388ed9e46aa19ee2b4a64b27640fcfe4d3331c4"
+    "original_windows_sha256": "4656c3c4835420bce3ea2b078ea5bf4c08b009cdca0d1d3bb309b00a47021052",
+    "sha256": "bcc3561a555973d79d21c187d3d658f0fcaf72f27acf638d8938ca3262154e5d"
   }
 }
