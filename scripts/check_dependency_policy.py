@@ -162,8 +162,8 @@ def check_minimatch_compat_package(
         package.get("devDependencies", {}).get("minimatch") != MINIMATCH_COMPAT_SPEC
         or "minimatch" in package.get("dependencies", {})
         or package.get("overrides", {}).get("minimatch@<4") != "$minimatch"
-        or package.get("overrides", {}).get("minimatch@>=4") != "11.0.13"
-        or package.get("overrides", {}).get("glob") != "14.0.6"
+        or package.get("overrides", {}).get("minimatch@>=4") != "11.0.31"
+        or package.get("overrides", {}).get("glob") != "15.0.20"
     ):
         problems.append("explicit reviewed security overrides missing")
     expected = {"package.json", "index.js", "README.md"}
@@ -194,7 +194,7 @@ def check_minimatch_compat_package(
             or manifest.get("version") != "0.1.0"
             or manifest.get("private") is not True
             or manifest.get("dependencies")
-            != {"minimatch-modern": "npm:minimatch@11.0.13"}
+            != {"minimatch-modern": "npm:minimatch@11.0.31"}
             or manifest.get("scripts")
         ):
             problems.append("adapter identity, engine pin or lifecycle hooks changed")
@@ -211,7 +211,7 @@ def check_minimatch_compat_package(
     modern = locked.get("node_modules/minimatch-modern", {})
     if (
         modern.get("name") != "minimatch"
-        or modern.get("version") != "11.0.13"
+        or modern.get("version") != "11.0.31"
         or not modern.get("integrity")
     ):
         problems.append("upstream alias identity/integrity mismatch")
@@ -460,9 +460,11 @@ def check_frontend_transitive_security(
         for name, patched in {
             "undici": "6.29.1",
             "zod": "4.6.7",
-            "glob": "14.0.6",
-            "minimatch": "11.0.13",
-            "minimatch-modern": "11.0.13",
+            "glob": "15.0.20",
+            "minimatch": "11.0.31",
+            "minimatch-modern": "11.0.31",
+            "@isaacs/nonrecursive-glob-match": "1.1.14",
+            "js-yaml": "4.3.3",
             "cross-spawn": "7.1.1",
             "es-toolkit": "1.53.1",
             "postcss-selector-parser": "7.1.8",

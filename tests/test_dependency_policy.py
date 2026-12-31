@@ -304,9 +304,11 @@ def test_minimatch_adapter_is_reviewed_source_not_a_pin_bypass(tmp_path, case):
 @pytest.mark.parametrize(
     "name,old,new",
     [
-        ("glob", "14.0.5", "14.0.6"),
-        ("minimatch", "11.0.8", "11.0.13"),
-        ("minimatch-modern", "11.0.8", "11.0.13"),
+        ("glob", "14.0.6", "15.0.20"),
+        ("minimatch", "11.0.13", "11.0.31"),
+        ("minimatch-modern", "11.0.13", "11.0.31"),
+        ("@isaacs/nonrecursive-glob-match", "1.1.0", "1.1.14"),
+        ("js-yaml", "4.3.2", "4.3.3"),
         ("cross-spawn", "7.1.0", "7.1.1"),
         ("es-toolkit", "1.52.0", "1.53.1"),
         ("postcss-selector-parser", "7.1.6", "7.1.8"),
